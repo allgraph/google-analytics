@@ -17,6 +17,7 @@ import type {
 import { ApiErrorState } from '../components/ApiErrorState'
 import { GoogleAdsAccountPicker } from '../components/GoogleAdsAccountPicker'
 import { ColumnSettings, DataTable, ExportButton, FilterBar, ValueCell } from '../components/list'
+import { pendingColumn } from '../components/pending'
 import { useColumnPreferences } from '../lib/columnPreferences'
 import { formatMoney, formatNumber, formatPercent } from '../lib/format'
 import { accountIdsFromUrl, accountIdsToUrl } from '../lib/googleAdsUrlState'
@@ -81,13 +82,15 @@ const statusLabels = {
 
 type TableSortState = Pick<UrlFiltersApi, 'sort' | 'order'>
 
+const ATTRIBUTES_PENDING = 'analytics.row-attributes'
+
 function sortOrder(filters: TableSortState, key: string): TableSortOrder {
   return filters.sort === key ? (filters.order === 'asc' ? 'ascend' : 'descend') : null
 }
 
 function StatusPill({ status }: { status: GoogleAdsEntity['status'] }) {
-  const label = statusLabels[status]
-  if (!label) return <ValueCell value={null} />
+  const label = status ? statusLabels[status] : undefined
+  if (!status || !label) return <ValueCell value={null} />
   return (
     <span className={`${styles.status} ${styles[status]}`}>
       <span className={styles.statusDot} aria-hidden />
@@ -113,18 +116,21 @@ function metricColumns<T extends GoogleAdsEntity>(
     render: (_value: unknown, row: T) => render(row.metrics[key]),
   })
 
+  const averageCpc = metric('average_cpc', labels.average_cpc, (value) =>
+    formatMoney(value as AdvertisingMetrics['average_cpc']),
+  )
+  const cpa = metric('cpa', labels.cpa, (value) => formatMoney(value as AdvertisingMetrics['cpa']))
+  // В разрезах ad_group и ad backend не отдаёт CPC и CPA — колонки остаются на месте заглушкой.
   const columns: TableColumnsType<T> = [
     metric('impressions', labels.impressions, (value) => formatNumber(value as number)),
     metric('clicks', labels.clicks, (value) => formatNumber(value as number)),
     metric('ctr', labels.ctr, (value) =>
       formatPercent(value === null ? null : (value as number) * 100),
     ),
-    metric('average_cpc', labels.average_cpc, (value) =>
-      formatMoney(value as AdvertisingMetrics['average_cpc']),
-    ),
+    extended ? averageCpc : pendingColumn<T>('analytics.hierarchy-cpc-cpa', averageCpc),
     metric('spend', labels.spend, (value) => formatMoney(value as AdvertisingMetrics['spend'])),
     metric('conversions', labels.conversions, (value) => formatNumber(value as number)),
-    metric('cpa', labels.cpa, (value) => formatMoney(value as AdvertisingMetrics['cpa'])),
+    extended ? cpa : pendingColumn<T>('analytics.hierarchy-cpc-cpa', cpa),
   ]
 
   if (extended) {
@@ -144,17 +150,22 @@ function metricColumns<T extends GoogleAdsEntity>(
 function baseColumns<T extends GoogleAdsEntity>(
   accountNames: ReadonlyMap<string, string>,
 ): TableColumnsType<T> {
+  // Аккаунт, статус, тип и родителей backend в строке разреза пока не отдаёт.
   return [
-    {
+    pendingColumn<T>(ATTRIBUTES_PENDING, {
       key: 'account',
       title: labels.account,
       width: 210,
       render: (_value, row) => (
         <ValueCell
-          value={accountNames.get(row.google_ads_account_id) ?? row.google_ads_account_id}
+          value={
+            row.google_ads_account_id
+              ? (accountNames.get(row.google_ads_account_id) ?? row.google_ads_account_id)
+              : null
+          }
         />
       ),
-    },
+    }),
   ]
 }
 
@@ -181,22 +192,22 @@ function campaignColumns(
       sortOrder: sortOrder(filters, 'name'),
       render: (value) => <strong className={hierarchyStyles.entityName}>{value ?? '—'}</strong>,
     },
-    {
+    pendingColumn<GoogleAdsCampaign>(ATTRIBUTES_PENDING, {
       key: 'status',
       title: labels.status,
       dataIndex: 'status',
       sorter: true,
       sortOrder: sortOrder(filters, 'status'),
       render: (value) => <StatusPill status={value} />,
-    },
-    {
+    }),
+    pendingColumn<GoogleAdsCampaign>(ATTRIBUTES_PENDING, {
       key: 'type',
       title: 'Тип кампании',
       dataIndex: 'type',
       sorter: true,
       sortOrder: sortOrder(filters, 'type'),
       render: (value) => <ValueCell value={value} />,
-    },
+    }),
     ...metricColumns<GoogleAdsCampaign>(filters, true),
   ]
 }
@@ -208,14 +219,14 @@ function adGroupColumns(
 ): TableColumnsType<GoogleAdsAdGroup> {
   return [
     ...baseColumns<GoogleAdsAdGroup>(accountNames),
-    {
+    pendingColumn<GoogleAdsAdGroup>(ATTRIBUTES_PENDING, {
       key: 'campaign_id',
       title: labels.campaign,
       dataIndex: 'campaign_id',
       sorter: true,
       sortOrder: sortOrder(filters, 'campaign_id'),
       render: (value) => <ValueCell value={campaignNames.get(value) ?? value} />,
-    },
+    }),
     {
       key: 'ad_group_id',
       title: labels.ad_group_id,
@@ -233,14 +244,14 @@ function adGroupColumns(
       sortOrder: sortOrder(filters, 'name'),
       render: (value) => <strong className={hierarchyStyles.entityName}>{value ?? '—'}</strong>,
     },
-    {
+    pendingColumn<GoogleAdsAdGroup>(ATTRIBUTES_PENDING, {
       key: 'status',
       title: labels.status,
       dataIndex: 'status',
       sorter: true,
       sortOrder: sortOrder(filters, 'status'),
       render: (value) => <StatusPill status={value} />,
-    },
+    }),
     ...metricColumns<GoogleAdsAdGroup>(filters),
   ]
 }
@@ -253,22 +264,22 @@ function adColumns(
 ): TableColumnsType<GoogleAdsAd> {
   return [
     ...baseColumns<GoogleAdsAd>(accountNames),
-    {
+    pendingColumn<GoogleAdsAd>(ATTRIBUTES_PENDING, {
       key: 'campaign_id',
       title: labels.campaign,
       dataIndex: 'campaign_id',
       sorter: true,
       sortOrder: sortOrder(filters, 'campaign_id'),
       render: (value) => <ValueCell value={campaignNames.get(value) ?? value} />,
-    },
-    {
+    }),
+    pendingColumn<GoogleAdsAd>(ATTRIBUTES_PENDING, {
       key: 'ad_group_id',
       title: labels.ad_group,
       dataIndex: 'ad_group_id',
       sorter: true,
       sortOrder: sortOrder(filters, 'ad_group_id'),
       render: (value) => <ValueCell value={adGroupNames.get(value) ?? value} />,
-    },
+    }),
     {
       key: 'ad_id',
       title: labels.ad_id,
@@ -277,30 +288,30 @@ function adColumns(
       sortOrder: sortOrder(filters, 'ad_id'),
       className: hierarchyStyles.mono,
     },
-    {
+    pendingColumn<GoogleAdsAd>(ATTRIBUTES_PENDING, {
       key: 'type',
       title: labels.type,
       dataIndex: 'type',
       sorter: true,
       sortOrder: sortOrder(filters, 'type'),
       render: (value) => <ValueCell value={value} />,
-    },
-    {
+    }),
+    pendingColumn<GoogleAdsAd>(ATTRIBUTES_PENDING, {
       key: 'status',
       title: labels.status,
       dataIndex: 'status',
       sorter: true,
       sortOrder: sortOrder(filters, 'status'),
       render: (value) => <StatusPill status={value} />,
-    },
-    {
+    }),
+    pendingColumn<GoogleAdsAd>(ATTRIBUTES_PENDING, {
       key: 'name',
       title: labels.headline,
       dataIndex: 'name',
       sorter: true,
       sortOrder: sortOrder(filters, 'name'),
       render: (value) => <ValueCell value={value} />,
-    },
+    }),
     ...metricColumns<GoogleAdsAd>(filters),
   ]
 }
@@ -329,6 +340,7 @@ function EntityTable<T extends GoogleAdsEntity>({
       filters={filters}
       rowKey="id"
       onRowClick={onRowClick}
+      sortPending="analytics.sorting"
     />
   )
 }
@@ -465,6 +477,7 @@ export function CampaignHierarchyPage({ kind }: { kind: HierarchyPageKind }) {
       key: 'status',
       label: 'Статус',
       options: Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
+      pending: 'analytics.status-filters',
     },
   ]
   const moreFilters = [
@@ -479,9 +492,9 @@ export function CampaignHierarchyPage({ kind }: { kind: HierarchyPageKind }) {
       ],
     },
     { key: 'country', label: 'Страна', text: true },
-    { key: 'region', label: 'Регион', text: true },
+    { key: 'region', label: 'Регион', text: true, pending: 'analytics.geo-filters' },
     { key: 'city', label: 'Город', text: true },
-    { key: 'geo_id', label: 'Geo ID', text: true },
+    { key: 'geo_id', label: 'Geo ID', text: true, pending: 'analytics.geo-filters' },
   ]
 
   const breadcrumbItems =
@@ -557,7 +570,8 @@ export function CampaignHierarchyPage({ kind }: { kind: HierarchyPageKind }) {
           visibleKeys={preferences.visibleKeys}
           onRowClick={(row) =>
             goTo(appRoutes.ads, {
-              campaignId: row.campaign_id,
+              // Родителя в строке нет — сохраняем кампанию, уже выбранную в фильтре.
+              campaignId: row.campaign_id ?? undefined,
               adGroupId: row.ad_group_id,
             })
           }
@@ -574,8 +588,8 @@ export function CampaignHierarchyPage({ kind }: { kind: HierarchyPageKind }) {
           navigate({
             pathname: appRoutes.keywords,
             search: hierarchyNavigationSearch(location.search, {
-              campaignId: row.campaign_id,
-              adGroupId: row.ad_group_id,
+              campaignId: row.campaign_id ?? undefined,
+              adGroupId: row.ad_group_id ?? undefined,
               adId: row.ad_id,
             }),
           })

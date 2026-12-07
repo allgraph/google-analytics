@@ -2,9 +2,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Connect } from 'vite'
 import type {
   AdvertisingMetricsDto,
+  AnalyticsBreakdownDto,
   AnalyticsOverviewDto,
-  GoogleAdsDimensionDto,
-  GoogleAdsEntityDto,
+  AnalyticsRowDto,
+  BreakdownGroup,
 } from '../src/api/types/index.js'
 import {
   createMockDatabase,
@@ -73,11 +74,107 @@ function metricsFor(
   )
 }
 
-function metricsWithCurrency(
-  metrics: MockMetrics,
-  currencyCode: string,
-): AdvertisingMetricsDto & { data_source: 'demo' } {
+type MockRowMetrics = MockMetrics & { currency_code: string; data_source: 'demo' }
+
+type MockEntityRow = Omit<MockEntity, 'metrics_weight'> & {
+  metrics: MockRowMetrics
+  data_source: 'demo'
+}
+
+interface MockDimensionRow {
+  google_ads_account_id: string
+  device?: string
+  country?: string
+  region?: string | null
+  city?: string | null
+  geo_id?: string | null
+  metrics: MockRowMetrics
+  data_source: 'demo'
+}
+
+interface MockAccountRow {
+  google_ads_account_id: string
+  account_name: string
+  metrics: MockRowMetrics
+}
+
+function metricsWithCurrency(metrics: MockMetrics, currencyCode: string): MockRowMetrics {
   return { ...metrics, currency_code: currencyCode, data_source: 'demo' }
+}
+
+/** Метрики в том виде, в каком их отдаёт настоящий backend. */
+function wireMetrics(metrics: MockMetrics): AdvertisingMetricsDto {
+  return {
+    google_ads_spend_minor: metrics.spend_minor,
+    impressions: metrics.impressions,
+    ad_clicks: metrics.clicks,
+    google_conversions: metrics.conversions,
+    google_conversion_value_minor: metrics.conversion_value_minor,
+    google_ads_roas: metrics.roas ?? 0,
+    average_cpc_minor: metrics.average_cpc_minor ?? 0,
+    ctr_percent: metrics.ctr === null ? 0 : metrics.ctr * 100,
+    google_ads_cpa_minor: metrics.cpa_minor ?? 0,
+  }
+}
+
+const UNATTRIBUTED = { key: 'unattributed', label: 'Unattributed / not safely assigned' }
+
+function wireIdentity(
+  groupBy: string,
+  row: Record<string, unknown>,
+): { key: string; label: string } {
+  const text = (value: unknown) => (typeof value === 'string' && value ? value : null)
+  const named = (key: string | null) => (key ? { key, label: text(row.name) ?? key } : UNATTRIBUTED)
+  switch (groupBy) {
+    case 'account': {
+      const key = String(row.google_ads_account_id)
+      return { key, label: text(row.account_name) ?? key }
+    }
+    case 'day':
+      return { key: String(row.date), label: String(row.date) }
+    case 'campaign':
+      return named(text(row.campaign_id))
+    case 'ad_group':
+      return named(text(row.ad_group_id))
+    case 'ad': {
+      const key = text(row.ad_id)
+      return key ? { key, label: key } : UNATTRIBUTED
+    }
+    case 'keyword':
+      return named(text(row.keyword_id))
+    case 'search_term':
+      return named(text(row.id))
+    default: {
+      const key = text(row[groupBy])
+      return key ? { key, label: key } : UNATTRIBUTED
+    }
+  }
+}
+
+/**
+ * Сериализует внутренние строки мока в формат backend: `key`, `label`, `currency_code`, `metrics`.
+ * Строки с одинаковым ключом и валютой складываются, как это делает backend.
+ */
+function wireRows(groupBy: string, rows: readonly unknown[]): AnalyticsRowDto[] {
+  const groups = new Map<string, { row: AnalyticsRowDto; metrics: MockMetrics[] }>()
+  for (const item of rows) {
+    const source = item as Record<string, unknown> & { metrics: MockRowMetrics }
+    const currency = String(source.currency_code ?? source.metrics.currency_code)
+    const identity = wireIdentity(groupBy, source)
+    const id = `${identity.key}|${currency}`
+    const group = groups.get(id)
+    if (group) group.metrics.push(source.metrics)
+    else {
+      groups.set(id, {
+        row: { ...identity, currency_code: currency },
+        metrics: [source.metrics],
+      })
+    }
+  }
+  return [...groups.values()].map(({ row, metrics }) => ({
+    ...row,
+    metrics: wireMetrics(metrics.length === 1 ? metrics[0] : sumMetrics(metrics)),
+  }))
 }
 
 function listResponse<T>(items: T[], url: URL): MockResponse {
@@ -115,7 +212,7 @@ function listResponse<T>(items: T[], url: URL): MockResponse {
   }
 }
 
-function entityRows(entities: MockEntity[], url: URL, db: MockDatabase): GoogleAdsEntityDto[] {
+function entityRows(entities: MockEntity[], url: URL, db: MockDatabase): MockEntityRow[] {
   const accountIds = selectedAccountIds(url, db)
   return entities
     .filter((entity) => accountIds.includes(entity.google_ads_account_id))
@@ -248,7 +345,7 @@ function hierarchyWeight(url: URL, db: MockDatabase, accountId: string): number 
   return 1
 }
 
-function dimensionRows(groupBy: string, url: URL, db: MockDatabase): GoogleAdsDimensionDto[] {
+function dimensionRows(groupBy: string, url: URL, db: MockDatabase): MockDimensionRow[] {
   const ids = selectedAccountIds(url, db)
   const definitions: Array<{
     weight: number
@@ -346,7 +443,7 @@ function scaleMetrics(metrics: MockMetrics, weight: number): MockMetrics {
 function overview(url: URL, db: MockDatabase): MockResponse {
   const { from, to } = dateRange(url, db)
   const ids = selectedAccountIds(url, db)
-  const rows = db.accounts
+  const rows: MockAccountRow[] = db.accounts
     .filter((account) => ids.includes(account.id))
     .map((account) => ({
       google_ads_account_id: account.id,
@@ -360,7 +457,49 @@ function overview(url: URL, db: MockDatabase): MockResponse {
       rows.filter((row) => row.metrics.currency_code === currency).map((row) => row.metrics),
     ),
   }))
-  const data: AnalyticsOverviewDto = { from, to, data_source: 'demo', rows, totals }
+  return { body: { data: { from, to, data_source: 'demo', rows, totals } } }
+}
+
+/** `/analytics/overview` в формате backend: по одной строке `all` на валюту, без `totals`. */
+function wireOverview(url: URL, db: MockDatabase): MockResponse {
+  const { from, to, totals } = (
+    overview(url, db).body as {
+      data: { from: string; to: string; totals: Array<MockMetrics & { currency_code: string }> }
+    }
+  ).data
+  const data: AnalyticsOverviewDto = {
+    from,
+    to,
+    rows: totals.map((total) => ({
+      key: 'all',
+      label: 'All',
+      currency_code: total.currency_code,
+      metrics: wireMetrics(total),
+    })),
+  }
+  return { body: { data } }
+}
+
+/** `/analytics/breakdown` в формате backend; `region` и `geography` backend отклоняет. */
+function wireBreakdown(url: URL, db: MockDatabase): MockResponse {
+  const groupBy = url.searchParams.get('group_by') ?? 'account'
+  if (groupBy === 'region' || groupBy === 'geography') {
+    return jsonError(400, 'INVALID_ANALYTICS_FILTER', 'invalid analytics filter')
+  }
+  const limit = Math.max(1, Number(url.searchParams.get('limit') ?? 100))
+  const offset = Math.max(0, Number(url.searchParams.get('offset') ?? 0))
+  const allUrl = new URL(url)
+  allUrl.searchParams.set('limit', '100000')
+  allUrl.searchParams.set('offset', '0')
+  const internal = (
+    breakdown(allUrl, db).body as { data: { from: string; to: string; rows: unknown[] } }
+  ).data
+  const data: AnalyticsBreakdownDto = {
+    from: internal.from,
+    to: internal.to,
+    group_by: groupBy as BreakdownGroup,
+    rows: wireRows(groupBy, internal.rows).slice(offset, offset + limit),
+  }
   return { body: { data } }
 }
 
@@ -882,8 +1021,8 @@ export function createMockHandler(scenario: MockScenario, anchor = new Date()) {
       return { body: { data: { results } } }
     }
 
-    if (path === '/analytics/overview') return overview(url, db)
-    if (path === '/analytics/breakdown') return breakdown(url, db)
+    if (path === '/analytics/overview') return wireOverview(url, db)
+    if (path === '/analytics/breakdown') return wireBreakdown(url, db)
     if (path === '/analytics/export') return exportResponse(url, db)
     if (path === '/analytics/map') return listResponse(dimensionRows('geography', url, db), url)
     const entityMatch = /^\/analytics\/accounts\/([^/]+)\/entities\/([^/]+)$/.exec(path)

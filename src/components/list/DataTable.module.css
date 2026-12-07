@@ -229,3 +229,9 @@
 .clickableRow:focus-visible td {
   background: var(--color-primaryBackground) !important;
 }
+
+/* Пометка «сортировка недоступна» под таблицей, пока backend игнорирует sort/order. */
+.sortPending {
+  padding: 8px 16px 0;
+  font-size: 12px;
+}

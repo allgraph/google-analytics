@@ -2,16 +2,8 @@ import { useQueries, useQuery, type QueryKey, type UseQueryResult } from '@tanst
 import { apiRequest, type ApiError } from '../services/api'
 import {
   mapDataEnvelope,
-  mapListEnvelope,
   normalizeAnalyticsBreakdown,
   normalizeAnalyticsOverview,
-  normalizeGoogleAdsDimension,
-  normalizeGoogleAdsEntity,
-  normalizeGoogleAdsCampaign,
-  normalizeGoogleAdsAdGroup,
-  normalizeGoogleAdsAd,
-  normalizeGoogleAdsKeyword,
-  normalizeGoogleAdsSearchTerm,
   withApiQuery,
   type FormQueryParams,
 } from './adapters'
@@ -22,25 +14,14 @@ import type {
   AnalyticsBreakdown,
   AnalyticsBreakdownDto,
   AnalyticsBreakdownQuery,
-  AnalyticsFilters,
   AnalyticsOverview,
   AnalyticsOverviewDto,
   AnalyticsOverviewQuery,
   DataEnvelope,
   EntityId,
   GoogleAdsAccount,
-  GoogleAdsConnection,
-  GoogleAdsDimension,
-  GoogleAdsDimensionDto,
-  GoogleAdsEntitiesQuery,
-  GoogleAdsEntity,
-  GoogleAdsEntityDto,
-  GoogleAdsCampaign,
-  GoogleAdsAdGroup,
-  GoogleAdsAd,
-  GoogleAdsKeyword,
-  GoogleAdsSearchTerm,
   GoogleAdsBreakdownRow,
+  GoogleAdsConnection,
   GoogleAdsSyncError,
   GoogleAdsSyncHistoryQuery,
   GoogleAdsSyncJob,
@@ -203,137 +184,6 @@ export function useAnalyticsBreakdownQueries(
       ...options,
     })),
   }) as UseQueryResult<DataEnvelope<AnalyticsBreakdown>, ApiError>[]
-}
-
-export function useGoogleAdsEntitiesQuery(
-  accountId: EntityId,
-  params: GoogleAdsEntitiesQuery,
-  options: ApiQueryOptions = {},
-): UseQueryResult<ListEnvelope<GoogleAdsEntity | GoogleAdsDimension>, ApiError> {
-  const { entity, ...filters } = params
-  return useQuery({
-    queryKey: queryKeys.list(
-      serverEntities.googleAdsEntities,
-      { accountId, entity, ...filters },
-      normalizedPage(params),
-    ),
-    queryFn: async ({ signal }) => {
-      const envelope = await apiRequest<ListEnvelope<GoogleAdsEntityDto | GoogleAdsDimensionDto>>(
-        withApiQuery(apiRoutes.analytics.entities(accountId, entity), filters),
-        {
-          signal,
-        },
-      )
-      return mapListEnvelope(envelope, (row) =>
-        'id' in row ? normalizeGoogleAdsEntity(row) : normalizeGoogleAdsDimension(row),
-      )
-    },
-    ...options,
-  })
-}
-
-function useTypedGoogleAdsEntitiesQuery<TDto extends GoogleAdsEntityDto, T extends GoogleAdsEntity>(
-  accountId: EntityId,
-  params: GoogleAdsEntitiesQuery,
-  normalize: (row: TDto) => T,
-  options: ApiQueryOptions = {},
-): UseQueryResult<ListEnvelope<T>, ApiError> {
-  const { entity, ...filters } = params
-  return useQuery({
-    queryKey: queryKeys.list(
-      serverEntities.googleAdsEntities,
-      { accountId, entity, ...filters },
-      normalizedPage(params),
-    ),
-    queryFn: async ({ signal }) => {
-      const envelope = await apiRequest<ListEnvelope<TDto>>(
-        withApiQuery(apiRoutes.analytics.entities(accountId, entity), filters),
-        { signal },
-      )
-      return mapListEnvelope(envelope, normalize)
-    },
-    ...options,
-  })
-}
-
-export function useGoogleAdsCampaignsQuery(
-  accountId: EntityId,
-  params: Omit<GoogleAdsEntitiesQuery, 'entity'>,
-  options: ApiQueryOptions = {},
-): UseQueryResult<ListEnvelope<GoogleAdsCampaign>, ApiError> {
-  return useTypedGoogleAdsEntitiesQuery(
-    accountId,
-    { ...params, entity: 'campaigns' },
-    normalizeGoogleAdsCampaign,
-    options,
-  )
-}
-
-export function useGoogleAdsAdGroupsQuery(
-  accountId: EntityId,
-  params: Omit<GoogleAdsEntitiesQuery, 'entity'>,
-  options: ApiQueryOptions = {},
-): UseQueryResult<ListEnvelope<GoogleAdsAdGroup>, ApiError> {
-  return useTypedGoogleAdsEntitiesQuery(
-    accountId,
-    { ...params, entity: 'ad-groups' },
-    normalizeGoogleAdsAdGroup,
-    options,
-  )
-}
-
-export function useGoogleAdsAdsQuery(
-  accountId: EntityId,
-  params: Omit<GoogleAdsEntitiesQuery, 'entity'>,
-  options: ApiQueryOptions = {},
-): UseQueryResult<ListEnvelope<GoogleAdsAd>, ApiError> {
-  return useTypedGoogleAdsEntitiesQuery(
-    accountId,
-    { ...params, entity: 'ads' },
-    normalizeGoogleAdsAd,
-    options,
-  )
-}
-
-export function useGoogleAdsKeywordsQuery(
-  accountId: EntityId,
-  params: Omit<GoogleAdsEntitiesQuery, 'entity'>,
-  options: ApiQueryOptions = {},
-): UseQueryResult<ListEnvelope<GoogleAdsKeyword>, ApiError> {
-  return useTypedGoogleAdsEntitiesQuery(
-    accountId,
-    { ...params, entity: 'keywords' },
-    normalizeGoogleAdsKeyword,
-    options,
-  )
-}
-
-export function useGoogleAdsSearchTermsQuery(
-  accountId: EntityId,
-  params: Omit<GoogleAdsEntitiesQuery, 'entity'>,
-  options: ApiQueryOptions = {},
-): UseQueryResult<ListEnvelope<GoogleAdsSearchTerm>, ApiError> {
-  return useTypedGoogleAdsEntitiesQuery(
-    accountId,
-    { ...params, entity: 'search-terms' },
-    normalizeGoogleAdsSearchTerm,
-    options,
-  )
-}
-
-export function useGoogleAdsMapQuery(
-  params: AnalyticsFilters = {},
-): UseQueryResult<ListEnvelope<GoogleAdsDimension>, ApiError> {
-  return useQuery({
-    queryKey: queryKeys.filtered(serverEntities.googleAdsEntities, { view: 'map', ...params }),
-    queryFn: async ({ signal }) => {
-      const envelope = await apiRequest<ListEnvelope<GoogleAdsDimensionDto>>(
-        withApiQuery(apiRoutes.analytics.map, params),
-        { signal },
-      )
-      return mapListEnvelope(envelope, normalizeGoogleAdsDimension)
-    },
-  })
 }
 
 export function useGoogleAdsSyncJobsQuery(

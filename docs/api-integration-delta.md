@@ -28,6 +28,37 @@ frontend hooks преобразуют деньги в `Money`, сохраняю�
 не объединяют итоги разных валют. Mock-типы импортируют этот же контракт только как TypeScript
 types, поэтому расхождение обязательных полей обнаруживается сборкой.
 
+## Фактический формат аналитики backend (сверено с dev 07.12.2026)
+
+`/analytics/overview` и `/analytics/breakdown` на `dev.adcalltrack.de` отвечают не так, как описывал
+раздел выше, поэтому wire DTO в `src/api/types/domains.ts` и адаптеры в `src/api/adapters.ts`
+приведены к фактическому ответу:
+
+- строка — `{ key, label, currency_code, metrics }`; frontend-строка собирается из `key`/`label`
+  по `group_by` (`normalizeAnalyticsBreakdown`);
+- метрики: `google_ads_spend_minor`, `impressions`, `ad_clicks`, `google_conversions`,
+  `google_conversion_value_minor`, `google_ads_roas`, `average_cpc_minor`, `ctr_percent` (проценты),
+  `google_ads_cpa_minor`; отсутствующее поле становится `null`, исключений адаптер не бросает;
+- `overview` отдаёт по одной строке `all` на валюту, из них строятся итоги;
+- `pagination`, `data_source` и `totals` в ответах нет.
+
+Локальный mock сериализует ответы в этот же формат (`wireOverview`, `wireBreakdown` в
+`dev-mocks/server.ts`).
+
+Что backend пока не обеспечивает — на экранах стоят заглушки из `src/lib/pendingRegistry.ts`
+(список виден на `/debug/pending`):
+
+| Ключ заглушки | Что не работает на backend |
+|---|---|
+| `analytics.geography`, `analytics.geo-filters` | `group_by=geography` и `region` → 400; фильтров `region`, `geo_id` нет |
+| `analytics.hierarchy-cpc-cpa` | в разрезах `ad_group`, `ad` нет `average_cpc_minor`, `google_ads_cpa_minor` |
+| `analytics.device-cpa` | в разрезе `device` нет `google_ads_cpa_minor` |
+| `analytics.row-attributes` | в строке нет аккаунта, статуса, типа, `match_type`, родительских ID |
+| `analytics.status-filters` | `status` возвращает пустой список, `match_type` игнорируется |
+| `analytics.sorting` | `sort` и `order` игнорируются |
+
+Когда backend закрывает пункт, запись удаляется из реестра и снимается обёртка в месте использования.
+
 ## Замечания к присланному файлу
 
 Найдено при первом прогоне `npx @redocly/cli lint docs/openapi-backend.yaml`.

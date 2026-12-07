@@ -68,16 +68,11 @@ export function dimensionReferenceQueryFromUrl(
 }
 
 export function dimensionRowKey(row: GoogleAdsDimension): string {
-  if ('device' in row && row.device) return `${row.google_ads_account_id}|device|${row.device}`
+  // Пока backend не отдаёт аккаунт в строке, одинаковые измерения различает только валюта.
+  const scope = row.google_ads_account_id ?? row.metrics.spend.currency
+  if ('device' in row && row.device) return `${scope}|device|${row.device}`
   const geo = row as GoogleAdsGeoRow
-  return [
-    geo.google_ads_account_id,
-    'geo',
-    geo.country,
-    geo.region ?? '',
-    geo.city ?? '',
-    geo.geo_id ?? '',
-  ].join('|')
+  return [scope, 'geo', geo.country, geo.region ?? '', geo.city ?? '', geo.geo_id ?? ''].join('|')
 }
 
 export function columnsInPreferenceOrder<T>(

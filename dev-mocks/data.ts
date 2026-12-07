@@ -1,15 +1,26 @@
-import type {
-  AdvertisingMetricValuesDto,
-  GoogleAdsAccount,
-  GoogleAdsSyncJob,
-} from '../src/api/types/index.js'
+import type { GoogleAdsAccount, GoogleAdsSyncJob } from '../src/api/types/index.js'
 
 export const MOCK_SENTINEL = 'ADCALLTRACK_LOCAL_MOCK_ONLY_7F3C9A'
 
 export type MockScenario =
   'full' | 'empty' | 'oauth-expired' | 'sync-error' | 'rate-limit' | 'server-error'
 
-export type MockMetrics = AdvertisingMetricValuesDto
+/**
+ * Внутренняя модель метрик мока. В HTTP-ответах аналитики она сериализуется в формат backend
+ * (`google_ads_spend_minor`, `ad_clicks`, …) — см. `wireMetrics` в `server.ts`.
+ */
+export interface MockMetrics {
+  spend_minor: number
+  impressions: number
+  clicks: number
+  ctr: number | null
+  average_cpc_minor: number | null
+  conversions: number
+  conversion_rate: number | null
+  cpa_minor: number | null
+  conversion_value_minor: number
+  roas: number | null
+}
 
 export interface MockAccount extends GoogleAdsAccount {
   data_source: 'demo'

@@ -7,8 +7,6 @@ import type {
   BackendListEnvelope,
   GoogleAdsAccount,
   GoogleAdsConnection,
-  GoogleAdsDimensionDto,
-  GoogleAdsEntityDto,
   GoogleAdsOAuthStart,
   GoogleAdsSyncJob,
 } from '../src/api/types/index.js'
@@ -99,29 +97,36 @@ describe('local Google Ads fixtures', () => {
       { headers },
     )
     const overview = (await overviewResponse.json()) as BackendDataEnvelope<AnalyticsOverviewDto>
-    expect(overview.data.rows).toHaveLength(10)
-    const overviewTotals = overview.data.totals ?? []
-    expect(overviewTotals).toHaveLength(2)
-    expect(overview.data.data_source).toBe('demo')
-    expect(new Set(overviewTotals.map((total) => total.currency_code))).toEqual(
-      new Set(['EUR', 'CHF']),
-    )
-    for (const total of overviewTotals) {
-      expect(total.spend_minor).toBe(
-        overview.data.rows
-          .filter((row) => row.metrics.currency_code === total.currency_code)
-          .reduce((sum, row) => sum + row.metrics.spend_minor, 0),
+    // Формат настоящего backend: одна строка `all` на валюту, без `totals` и `data_source`.
+    const overviewRows = overview.data.rows ?? []
+    expect(overview.data.totals).toBeUndefined()
+    expect(overviewRows.map((row) => row.key)).toEqual(['all', 'all'])
+    expect(new Set(overviewRows.map((row) => row.currency_code))).toEqual(new Set(['EUR', 'CHF']))
+    for (const row of overviewRows) {
+      const metrics = row.metrics ?? {}
+      expect(Object.keys(metrics)).toEqual(
+        expect.arrayContaining([
+          'google_ads_spend_minor',
+          'ad_clicks',
+          'google_conversions',
+          'google_conversion_value_minor',
+          'google_ads_roas',
+          'ctr_percent',
+        ]),
       )
-    }
-    for (const row of overview.data.rows) {
-      expect(row.metrics.ctr).toBeCloseTo(row.metrics.clicks / row.metrics.impressions)
+      expect(metrics).not.toHaveProperty('spend_minor')
+      expect(metrics.ctr_percent).toBeCloseTo(
+        (Number(metrics.ad_clicks) / Number(metrics.impressions)) * 100,
+      )
     }
 
     const entityResponse = await fetch(
       `${base}/api/v1/analytics/accounts/${accounts.data[0].id}/entities/campaigns?limit=2&offset=0&sort=clicks&order=desc`,
       { headers },
     )
-    const entities = (await entityResponse.json()) as BackendListEnvelope<GoogleAdsEntityDto>
+    const entities = (await entityResponse.json()) as BackendListEnvelope<{
+      metrics: { spend_minor: number; impressions: number; clicks: number; ctr: number }
+    }>
     expect(entities.data).toHaveLength(2)
     expect(entities.pagination?.total).toBe(3)
     for (const entity of entities.data) {
@@ -135,60 +140,73 @@ describe('local Google Ads fixtures', () => {
       `${base}/api/v1/analytics/accounts/${accounts.data[0].id}/entities/devices?device=MOBILE`,
       { headers },
     )
-    const devices = (await devicesResponse.json()) as BackendListEnvelope<GoogleAdsDimensionDto>
+    const devices = (await devicesResponse.json()) as BackendListEnvelope<{ device: string }>
     expect(devices.data.every((row) => row.device === 'MOBILE')).toBe(true)
 
-    const dimensionBase = `${base}/api/v1/analytics/breakdown?from=2026-09-09&to=2026-09-15&ads_account_ids=${accounts.data[0].id}`
-    const allDevices = (await (
-      await fetch(`${dimensionBase}&group_by=device&limit=100`, { headers })
-    ).json()) as BackendDataEnvelope<AnalyticsBreakdownDto>
-    expect(new Set(allDevices.data.rows.map((row) => ('device' in row ? row.device : '')))).toEqual(
-      new Set(['DESKTOP', 'MOBILE', 'TABLET', 'OTHER']),
+    const breakdownRows = async (query: string) => {
+      const response = await fetch(`${base}/api/v1/analytics/breakdown?${query}`, { headers })
+      const body = (await response.json()) as BackendDataEnvelope<AnalyticsBreakdownDto>
+      return body.data.rows ?? []
+    }
+    const spend = (row: { metrics?: { google_ads_spend_minor?: number | null } | null }) =>
+      Number(row.metrics?.google_ads_spend_minor)
+
+    const dimensionBase = `from=2026-09-09&to=2026-09-15&ads_account_ids=${accounts.data[0].id}`
+    const allDevices = await breakdownRows(`${dimensionBase}&group_by=device&limit=100`)
+    expect(allDevices.map((row) => row.key)).toEqual(['DESKTOP', 'MOBILE', 'TABLET', 'OTHER'])
+    expect(Object.keys(allDevices[0]).sort()).toEqual(['currency_code', 'key', 'label', 'metrics'])
+
+    const campaignDevices = await breakdownRows(
+      `${dimensionBase}&group_by=device&campaign_id=1001&limit=100`,
+    )
+    const groupDevices = await breakdownRows(
+      `${dimensionBase}&group_by=device&campaign_id=1001&ad_group_id=10011&limit=100`,
+    )
+    expect(spend(campaignDevices[0])).toBeLessThan(spend(allDevices[0]))
+    expect(spend(groupDevices[0])).toBeLessThan(spend(campaignDevices[0]))
+
+    // Строки с одним ключом и валютой складываются по всем выбранным аккаунтам.
+    const everyAccountDevices = await breakdownRows(
+      'from=2026-09-09&to=2026-09-15&group_by=device&limit=100',
+    )
+    expect(everyAccountDevices.map((row) => `${row.key}|${row.currency_code}`)).toHaveLength(8)
+    expect(new Set(everyAccountDevices.map((row) => `${row.key}|${row.currency_code}`)).size).toBe(
+      8,
     )
 
-    const campaignDevices = (await (
-      await fetch(`${dimensionBase}&group_by=device&campaign_id=1001&limit=100`, { headers })
-    ).json()) as BackendDataEnvelope<AnalyticsBreakdownDto>
-    const groupDevices = (await (
-      await fetch(`${dimensionBase}&group_by=device&campaign_id=1001&ad_group_id=10011&limit=100`, {
-        headers,
-      })
-    ).json()) as BackendDataEnvelope<AnalyticsBreakdownDto>
-    expect(campaignDevices.data.rows[0].metrics.spend_minor).toBeLessThan(
-      allDevices.data.rows[0].metrics.spend_minor,
-    )
-    expect(groupDevices.data.rows[0].metrics.spend_minor).toBeLessThan(
-      campaignDevices.data.rows[0].metrics.spend_minor,
-    )
+    const campaigns = await breakdownRows(`${dimensionBase}&group_by=campaign&limit=2&offset=1`)
+    expect(campaigns).toHaveLength(2)
+    expect(campaigns[0].key).toMatch(/^\d+$/)
+    expect(campaigns[0].label).toBeTruthy()
 
-    const geography = (await (
-      await fetch(`${dimensionBase}&group_by=geography&limit=100`, { headers })
-    ).json()) as BackendDataEnvelope<AnalyticsBreakdownDto>
-    expect(geography.data.rows.some((row) => 'geo_id' in row && row.geo_id === null)).toBe(true)
-    const berlin = (await (
-      await fetch(`${dimensionBase}&group_by=geography&region=Berlin&limit=100`, { headers })
-    ).json()) as BackendDataEnvelope<AnalyticsBreakdownDto>
-    expect(berlin.data.rows.every((row) => 'region' in row && row.region === 'Berlin')).toBe(true)
+    const cities = await breakdownRows(`${dimensionBase}&group_by=city&limit=100`)
+    expect(cities.some((row) => row.key === 'Berlin')).toBe(true)
+    expect(cities.some((row) => row.key === 'unattributed')).toBe(true)
+
+    // Как и настоящий backend, мок отклоняет разрезы region и geography.
+    for (const groupBy of ['region', 'geography']) {
+      const rejected = await fetch(
+        `${base}/api/v1/analytics/breakdown?${dimensionBase}&group_by=${groupBy}`,
+        { headers },
+      )
+      expect(rejected.status).toBe(400)
+      expect(await rejected.json()).toMatchObject({ error: { code: 'INVALID_ANALYTICS_FILTER' } })
+    }
 
     const selectedIds = [accounts.data[0].id, accounts.data[8].id].join(',')
-    const daily = (await (
-      await fetch(
-        `${base}/api/v1/analytics/breakdown?group_by=day&from=2026-09-15&to=2026-09-15&ads_account_ids=${selectedIds}`,
-        { headers },
-      )
-    ).json()) as BackendDataEnvelope<AnalyticsBreakdownDto>
-    expect(daily.data.rows).toHaveLength(2)
-    expect(
-      new Set(daily.data.rows.map((row) => ('currency_code' in row ? row.currency_code : ''))),
-    ).toEqual(new Set(['EUR', 'CHF']))
+    const daily = await breakdownRows(
+      `group_by=day&from=2026-09-15&to=2026-09-15&ads_account_ids=${selectedIds}`,
+    )
+    expect(daily).toHaveLength(2)
+    expect(daily.every((row) => row.key === '2026-09-15')).toBe(true)
+    expect(new Set(daily.map((row) => row.currency_code))).toEqual(new Set(['EUR', 'CHF']))
 
-    const sortedAccounts = (await (
-      await fetch(
-        `${base}/api/v1/analytics/breakdown?group_by=account&from=2026-09-09&to=2026-09-15&sort=spend&order=desc`,
-        { headers },
-      )
-    ).json()) as BackendDataEnvelope<AnalyticsBreakdownDto>
-    const spends = sortedAccounts.data.rows.map((row) => Number(row.metrics.spend_minor))
+    const sortedAccounts = await breakdownRows(
+      'group_by=account&from=2026-09-09&to=2026-09-15&sort=spend&order=desc',
+    )
+    expect(sortedAccounts).toHaveLength(10)
+    expect(sortedAccounts[0].label).toContain('LOCAL MOCK Account')
+    const spends = sortedAccounts.map(spend)
     expect(spends).toEqual([...spends].sort((left, right) => right - left))
   })
 

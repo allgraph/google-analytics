@@ -10,20 +10,38 @@ import {
 } from './adapters'
 import { advertisingInvalidationKeys, syncInvalidationKeys } from './mutations'
 import { apiRoutes } from './routes'
-import type { AdvertisingMetricsDto, AnalyticsBreakdownDto, AnalyticsOverviewDto } from './types'
+import type {
+  AdvertisingMetricsDto,
+  AnalyticsBreakdownDto,
+  AnalyticsOverviewDto,
+  AnalyticsRowDto,
+} from './types'
 
-const metrics = (currency_code = 'EUR'): AdvertisingMetricsDto => ({
-  currency_code,
-  spend_minor: 12_345,
+const metrics = (overrides: AdvertisingMetricsDto = {}): AdvertisingMetricsDto => ({
+  google_ads_spend_minor: 12_345,
   impressions: 1_000,
-  clicks: 0,
-  ctr: null,
-  average_cpc_minor: null,
-  conversions: 0,
-  conversion_rate: null,
-  cpa_minor: null,
-  conversion_value_minor: 0,
-  roas: null,
+  ad_clicks: 50,
+  google_conversions: 5,
+  google_conversion_value_minor: 24_690,
+  google_ads_roas: 2,
+  average_cpc_minor: 247,
+  ctr_percent: 5,
+  google_ads_cpa_minor: 2_469,
+  // Поля старого продукта backend тоже присылает — адаптер их игнорирует.
+  ...({ incoming_calls: 3, revenue_minor: 100 } as AdvertisingMetricsDto),
+  ...overrides,
+})
+
+const row = (
+  key: string,
+  label: string,
+  currency_code = 'EUR',
+  overrides = {},
+): AnalyticsRowDto => ({
+  key,
+  label,
+  currency_code,
+  metrics: metrics(overrides),
 })
 
 function installBrowserTransport(response: Response) {
@@ -73,61 +91,164 @@ describe('Google Ads routes and query parameters', () => {
 })
 
 describe('advertising metric adapters', () => {
-  it('converts minor units and preserves zero values and nullable ratios', () => {
-    expect(normalizeAdvertisingMetrics(metrics())).toEqual({
+  it('translates backend metric names, minor units and percents', () => {
+    expect(normalizeAdvertisingMetrics(metrics(), 'EUR')).toEqual({
       spend: { amount: '123.45', currency: 'EUR' },
       impressions: 1_000,
+      clicks: 50,
+      ctr: 0.05,
+      average_cpc: { amount: '2.47', currency: 'EUR' },
+      conversions: 5,
+      conversion_rate: 0.1,
+      cpa: { amount: '24.69', currency: 'EUR' },
+      conversion_value: { amount: '246.90', currency: 'EUR' },
+      roas: 2,
+    })
+  })
+
+  it('never throws on missing metrics and marks absent values as null', () => {
+    const empty = {
+      spend: { amount: '0.00', currency: 'CHF' },
+      impressions: 0,
       clicks: 0,
       ctr: null,
       average_cpc: null,
       conversions: 0,
       conversion_rate: null,
       cpa: null,
-      conversion_value: { amount: '0.00', currency: 'EUR' },
+      conversion_value: null,
       roas: null,
+    }
+    expect(normalizeAdvertisingMetrics(undefined, 'CHF')).toEqual(empty)
+    expect(normalizeAdvertisingMetrics(null, 'CHF')).toEqual(empty)
+    expect(normalizeAdvertisingMetrics({}, 'CHF')).toEqual(empty)
+  })
+
+  it('keeps metrics the ad_group and device breakdowns omit as null', () => {
+    const result = normalizeAdvertisingMetrics(
+      {
+        google_ads_spend_minor: 500,
+        impressions: 100,
+        ad_clicks: 10,
+        google_conversions: 2,
+        ctr_percent: 10,
+      },
+      'EUR',
+    )
+    expect(result).toMatchObject({
+      spend: { amount: '5.00', currency: 'EUR' },
+      average_cpc: null,
+      cpa: null,
+      roas: null,
+      conversion_rate: 0.2,
     })
   })
 
-  it('keeps overview totals separated by currency', () => {
+  it('builds overview totals per currency from backend rows', () => {
     const source: AnalyticsOverviewDto = {
       from: '2026-09-01',
       to: '2026-09-15',
-      data_source: 'demo',
-      rows: [
-        { google_ads_account_id: 'one', account_name: 'One', metrics: metrics('EUR') },
-        { google_ads_account_id: 'two', account_name: 'Two', metrics: metrics('CHF') },
-      ],
-      totals: [metrics('EUR'), metrics('CHF')],
+      rows: [row('all', 'All', 'EUR'), row('all', 'All', 'CHF', { google_ads_spend_minor: 500 })],
     }
 
     const result = normalizeAnalyticsOverview(source)
-    expect(result.totals.map((total) => total.spend.currency)).toEqual(['EUR', 'CHF'])
-    expect(result.rows[1].metrics.spend).toEqual({ amount: '123.45', currency: 'CHF' })
-  })
-
-  it('accepts a successful empty overview without optional totals metadata', () => {
-    const result = normalizeAnalyticsOverview({
-      from: '2026-08-18T00:00:00Z',
-      to: '2026-09-17T00:00:00Z',
-      rows: [],
+    expect(result.data_source).toBe('unverified')
+    expect(result.totals.map((total) => total.spend)).toEqual([
+      { amount: '123.45', currency: 'EUR' },
+      { amount: '5.00', currency: 'CHF' },
+    ])
+    expect(result.totals[0]).toMatchObject({
+      clicks: 50,
+      ctr: 0.05,
+      average_cpc: { amount: '2.47', currency: 'EUR' },
+      cpa: { amount: '24.69', currency: 'EUR' },
+      conversion_value: { amount: '246.90', currency: 'EUR' },
+      roas: 2,
     })
-
-    expect(result).toMatchObject({ rows: [], totals: [], data_source: 'unverified' })
   })
 
-  it('normalizes metrics and nested offset pagination in breakdowns', () => {
-    const source: AnalyticsBreakdownDto = {
+  it('accepts a successful empty overview', () => {
+    const empty = { from: '2026-08-18T00:00:00Z', to: '2026-09-17T00:00:00Z' }
+    expect(normalizeAnalyticsOverview({ ...empty, rows: [] })).toMatchObject({
+      rows: [],
+      totals: [],
+      data_source: 'unverified',
+    })
+    expect(normalizeAnalyticsOverview({ ...empty, rows: null }).totals).toEqual([])
+  })
+
+  it('builds frontend rows from key and label for every breakdown group', () => {
+    const breakdown = (group_by: AnalyticsBreakdownDto['group_by'], rows: AnalyticsRowDto[]) =>
+      normalizeAnalyticsBreakdown({ from: '2026-09-01', to: '2026-09-15', group_by, rows }).rows
+
+    expect(breakdown('account', [row('acc-1', 'Account one')])[0]).toMatchObject({
+      google_ads_account_id: 'acc-1',
+      account_name: 'Account one',
+    })
+    expect(breakdown('day', [row('2026-09-02', '2026-09-02')])[0]).toMatchObject({
+      date: '2026-09-02',
+      currency_code: 'EUR',
+    })
+    expect(breakdown('campaign', [row('111', 'Brand')])[0]).toMatchObject({
+      id: '111',
+      campaign_id: '111',
+      name: 'Brand',
+      status: null,
+      type: null,
+      google_ads_account_id: null,
+    })
+    expect(breakdown('ad_group', [row('222', 'Group')])[0]).toMatchObject({
+      id: '222',
+      ad_group_id: '222',
+      campaign_id: null,
+      name: 'Group',
+    })
+    expect(breakdown('ad', [row('333', '333')])[0]).toMatchObject({
+      id: '333',
+      ad_id: '333',
+      name: null,
+    })
+    expect(breakdown('keyword', [row('unattributed', 'Unattributed')])[0]).toMatchObject({
+      id: 'unattributed',
+      keyword_id: 'unattributed',
+      match_type: null,
+    })
+    expect(breakdown('search_term', [row('buy shoes', 'buy shoes')])[0]).toMatchObject({
+      name: 'buy shoes',
+      privacy_restricted: false,
+    })
+    expect(breakdown('device', [row('mobile', 'MOBILE')])[0]).toMatchObject({ device: 'MOBILE' })
+    expect(breakdown('country', [row('DE', 'DE')])[0]).toMatchObject({ country: 'DE', city: null })
+    expect(breakdown('city', [row('Berlin', 'Berlin')])[0]).toMatchObject({ city: 'Berlin' })
+  })
+
+  it('normalizes breakdowns without pagination, data source or rows', () => {
+    const result = normalizeAnalyticsBreakdown({
+      from: '2026-09-01',
+      to: '2026-09-15',
+      group_by: 'campaign',
+      rows: [row('1', 'One'), row('2', 'Two')],
+    })
+    expect(result.data_source).toBe('unverified')
+    expect(result.pagination).toMatchObject({ page: 1, per_page: 2, from: 1, to: 2 })
+    expect(result.pagination.total).toBeUndefined()
+
+    const paged = normalizeAnalyticsBreakdown({
       from: '2026-09-01',
       to: '2026-09-15',
       group_by: 'day',
-      data_source: 'demo',
-      rows: [{ date: '2026-09-02', currency_code: 'EUR', metrics: metrics() }],
+      rows: [row('2026-09-02', '2026-09-02')],
       pagination: { limit: 1, offset: 1, total: 3 },
-    }
+    })
+    expect(paged.pagination).toMatchObject({ page: 2, per_page: 1, total: 3, from: 2, to: 2 })
 
-    const result = normalizeAnalyticsBreakdown(source)
-    expect(result.rows[0].metrics.cpa).toBeNull()
-    expect(result.pagination).toMatchObject({ page: 2, per_page: 1, total: 3, from: 2, to: 2 })
+    const empty = normalizeAnalyticsBreakdown({
+      from: '2026-09-01',
+      to: '2026-09-15',
+      group_by: 'campaign',
+      rows: null,
+    })
+    expect(empty.rows).toEqual([])
   })
 })
 

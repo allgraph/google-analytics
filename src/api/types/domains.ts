@@ -58,71 +58,63 @@ export interface GoogleAdsAccount {
   updated_at: IsoDateTime
 }
 
-/** Numeric values exactly as returned by the backend before money normalization. */
-export interface AdvertisingMetricValuesDto {
-  spend_minor: number
-  impressions: number
-  clicks: number
-  ctr: NullableMetric
-  average_cpc_minor: number | null
-  conversions: number
-  conversion_rate: NullableMetric
-  cpa_minor: number | null
-  conversion_value_minor: number
-  roas: NullableMetric
-}
-
-export interface AdvertisingMetricsDto extends AdvertisingMetricValuesDto {
-  currency_code: CurrencyCode
+/**
+ * Метрики ровно в том виде, в каком их отдаёт backend (`/analytics/overview`, `/analytics/breakdown`).
+ * Любое поле может отсутствовать: набор зависит от разреза. Денежные значения — в minor units.
+ */
+export interface AdvertisingMetricsDto {
+  google_ads_spend_minor?: number | null
+  impressions?: number | null
+  ad_clicks?: number | null
+  google_conversions?: number | null
+  google_conversion_value_minor?: number | null
+  google_ads_roas?: number | null
+  average_cpc_minor?: number | null
+  /** Проценты (0–100), а не доля. */
+  ctr_percent?: number | null
+  google_ads_cpa_minor?: number | null
 }
 
 export interface AdvertisingMetrics {
   spend: Money
   impressions: number
   clicks: number
+  /** Доля (0–1); `null` при нулевом знаменателе или отсутствии поля. */
   ctr: NullableMetric
   average_cpc: Money | null
   conversions: number
+  /** Доля (0–1), считается на frontend как конверсии / клики. */
   conversion_rate: NullableMetric
   cpa: Money | null
-  conversion_value: Money
+  conversion_value: Money | null
   roas: NullableMetric
+}
+
+/** Строка аналитики backend: измерение задано парой `key`/`label`, валюта — на уровне строки. */
+export interface AnalyticsRowDto {
+  key: string
+  label?: string | null
+  currency_code: CurrencyCode
+  metrics?: AdvertisingMetricsDto | null
 }
 
 interface GoogleAdsEntityIdentity {
   id: string
-  google_ads_account_id: EntityId
+  /** `null`, пока backend не отдаёт аккаунт в строке разреза. */
+  google_ads_account_id: EntityId | null
   name: string | null
-  status: GoogleAdsEntityStatus
-}
-
-export interface GoogleAdsEntityDto extends GoogleAdsEntityIdentity {
-  campaign_id?: string
-  ad_group_id?: string
-  ad_id?: string
-  keyword_id?: string
-  type?: string | null
-  match_type?: GoogleAdsMatchType | null
-  privacy_restricted?: boolean
-  metrics: AdvertisingMetricsDto
-  data_source: DataSource
+  status: GoogleAdsEntityStatus | null
 }
 
 export interface GoogleAdsEntity extends GoogleAdsEntityIdentity {
-  campaign_id?: string
-  ad_group_id?: string
+  campaign_id?: string | null
+  ad_group_id?: string | null
   ad_id?: string
   keyword_id?: string
   type?: string | null
   match_type?: GoogleAdsMatchType | null
   privacy_restricted?: boolean
   metrics: AdvertisingMetrics
-  data_source: DataSource
-}
-
-export interface GoogleAdsCampaignDto extends GoogleAdsEntityDto {
-  campaign_id: string
-  type: string | null
 }
 
 export interface GoogleAdsCampaign extends GoogleAdsEntity {
@@ -130,80 +122,41 @@ export interface GoogleAdsCampaign extends GoogleAdsEntity {
   type: string | null
 }
 
-export interface GoogleAdsAdGroupDto extends GoogleAdsEntityDto {
-  campaign_id: string
-  ad_group_id: string
-}
-
 export interface GoogleAdsAdGroup extends GoogleAdsEntity {
-  campaign_id: string
+  campaign_id: string | null
   ad_group_id: string
-}
-
-export interface GoogleAdsAdDto extends GoogleAdsEntityDto {
-  campaign_id: string
-  ad_group_id: string
-  ad_id: string
-  type: string | null
 }
 
 export interface GoogleAdsAd extends GoogleAdsEntity {
-  campaign_id: string
-  ad_group_id: string
+  campaign_id: string | null
+  ad_group_id: string | null
   ad_id: string
   type: string | null
 }
 
-export interface GoogleAdsKeywordDto extends GoogleAdsEntityDto {
-  campaign_id: string
-  ad_group_id: string
-  keyword_id: string
-  match_type: GoogleAdsMatchType | null
-}
-
 export interface GoogleAdsKeyword extends GoogleAdsEntity {
-  campaign_id: string
-  ad_group_id: string
+  campaign_id: string | null
+  ad_group_id: string | null
   keyword_id: string
   match_type: GoogleAdsMatchType | null
-}
-
-export interface GoogleAdsSearchTermDto extends GoogleAdsEntityDto {
-  campaign_id: string
-  ad_group_id: string
-  keyword_id: string
-  match_type: GoogleAdsMatchType | null
-  privacy_restricted: boolean
 }
 
 export interface GoogleAdsSearchTerm extends GoogleAdsEntity {
-  campaign_id: string
-  ad_group_id: string
+  campaign_id: string | null
+  ad_group_id: string | null
   keyword_id: string
   match_type: GoogleAdsMatchType | null
   privacy_restricted: boolean
 }
 
-export interface GoogleAdsDimensionDto {
-  google_ads_account_id: EntityId
+export interface GoogleAdsDimension {
+  google_ads_account_id: EntityId | null
   device?: string
   country?: string
   region?: string | null
   city?: string | null
   geo_id?: string | null
-  metrics: AdvertisingMetricsDto
-  data_source: DataSource
-}
-
-export interface GoogleAdsDimension extends Omit<GoogleAdsDimensionDto, 'metrics'> {
   metrics: AdvertisingMetrics
-}
-
-export interface GoogleAdsGeoRowDto extends GoogleAdsDimensionDto {
-  country: string
-  region: string | null
-  city: string | null
-  geo_id: string | null
 }
 
 export interface GoogleAdsGeoRow extends GoogleAdsDimension {
@@ -213,25 +166,17 @@ export interface GoogleAdsGeoRow extends GoogleAdsDimension {
   geo_id: string | null
 }
 
-export interface GoogleAdsDeviceRowDto extends GoogleAdsDimensionDto {
-  device: string
-}
-
 export interface GoogleAdsDeviceRow extends GoogleAdsDimension {
   device: string
 }
 
-export interface AnalyticsOverviewRowDto {
+export interface AnalyticsOverviewRow {
   google_ads_account_id: EntityId
   account_name: string
-  metrics: AdvertisingMetricsDto
-}
-
-export interface AnalyticsOverviewRow extends Omit<AnalyticsOverviewRowDto, 'metrics'> {
   metrics: AdvertisingMetrics
 }
 
-export interface AnalyticsMetricTotalDto extends AdvertisingMetricValuesDto {
+export interface AnalyticsMetricTotalDto extends AdvertisingMetricsDto {
   currency_code: CurrencyCode
 }
 
@@ -241,23 +186,16 @@ export interface AnalyticsOverviewDto {
   from: IsoDate
   to: IsoDate
   data_source?: DataSource
-  rows: AnalyticsOverviewRowDto[]
-  totals?: AnalyticsMetricTotalDto[]
+  rows?: AnalyticsRowDto[] | null
+  totals?: AnalyticsMetricTotalDto[] | null
 }
 
-export interface AnalyticsOverview extends Omit<
-  AnalyticsOverviewDto,
-  'rows' | 'totals' | 'data_source'
-> {
+export interface AnalyticsOverview {
+  from: IsoDate
+  to: IsoDate
   data_source: DataSource
   rows: AnalyticsOverviewRow[]
   totals: AnalyticsMetricTotal[]
-}
-
-export interface GoogleAdsDayRowDto {
-  date: IsoDate
-  currency_code: CurrencyCode
-  metrics: AdvertisingMetricsDto
 }
 
 export interface GoogleAdsDayRow {
@@ -266,9 +204,6 @@ export interface GoogleAdsDayRow {
   metrics: AdvertisingMetrics
 }
 
-export type GoogleAdsBreakdownRowDto =
-  AnalyticsOverviewRowDto | GoogleAdsEntityDto | GoogleAdsDimensionDto | GoogleAdsDayRowDto
-
 export type GoogleAdsBreakdownRow =
   AnalyticsOverviewRow | GoogleAdsEntity | GoogleAdsDimension | GoogleAdsDayRow
 
@@ -276,12 +211,16 @@ export interface AnalyticsBreakdownDto {
   from: IsoDate
   to: IsoDate
   group_by: BreakdownGroup
-  data_source: DataSource
-  rows: GoogleAdsBreakdownRowDto[]
-  pagination: { limit: number; offset: number; total?: number }
+  data_source?: DataSource
+  rows?: AnalyticsRowDto[] | null
+  pagination?: { limit: number; offset: number; total?: number } | null
 }
 
-export interface AnalyticsBreakdown extends Omit<AnalyticsBreakdownDto, 'rows' | 'pagination'> {
+export interface AnalyticsBreakdown {
+  from: IsoDate
+  to: IsoDate
+  group_by: BreakdownGroup
+  data_source: DataSource
   rows: GoogleAdsBreakdownRow[]
   pagination: PaginationMeta
 }

@@ -8,6 +8,8 @@ import type {
   AnalyticsBreakdownDto,
   AnalyticsOverview,
   AnalyticsOverviewDto,
+  AnalyticsRowDto,
+  BreakdownGroup,
   DataEnvelope,
   ErrorBody,
   ErrorEnvelope,
@@ -16,22 +18,7 @@ import type {
   PageParams,
   PaginationMeta,
   ResponseMeta,
-  GoogleAdsDimension,
-  GoogleAdsDimensionDto,
-  GoogleAdsEntity,
-  GoogleAdsEntityDto,
-  GoogleAdsCampaign,
-  GoogleAdsCampaignDto,
-  GoogleAdsAdGroup,
-  GoogleAdsAdGroupDto,
-  GoogleAdsAd,
-  GoogleAdsAdDto,
-  GoogleAdsKeyword,
-  GoogleAdsKeywordDto,
-  GoogleAdsSearchTerm,
-  GoogleAdsSearchTermDto,
   GoogleAdsBreakdownRow,
-  GoogleAdsBreakdownRowDto,
 } from './types'
 
 type QueryPrimitive = string | number | boolean | Date | null | undefined
@@ -153,74 +140,173 @@ export function mapListEnvelope<T, U>(
   return { data: envelope.data.map(map), meta: envelope.meta }
 }
 
-export function normalizeAdvertisingMetrics(metrics: AdvertisingMetricsDto): AdvertisingMetrics {
-  const currency = metrics.currency_code
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function moneyOrNull(value: unknown, currency: string): Money | null {
+  const amount = finiteNumber(value)
+  return amount === null ? null : fromMinorUnits(Math.round(amount), currency)
+}
+
+/**
+ * Переводит метрики из формата backend во frontend-модель. Поля, которых backend не отдал
+ * (набор зависит от разреза), становятся `null` или нулём — исключений функция не бросает.
+ */
+export function normalizeAdvertisingMetrics(
+  metrics: AdvertisingMetricsDto | null | undefined,
+  currency: string,
+): AdvertisingMetrics {
+  const source = metrics ?? {}
+  const clicks = finiteNumber(source.ad_clicks) ?? 0
+  const conversions = finiteNumber(source.google_conversions) ?? 0
+  const ctrPercent = finiteNumber(source.ctr_percent)
+
   return {
-    spend: fromMinorUnits(metrics.spend_minor, currency),
-    impressions: metrics.impressions,
-    clicks: metrics.clicks,
-    ctr: metrics.ctr,
-    average_cpc:
-      metrics.average_cpc_minor === null
-        ? null
-        : fromMinorUnits(metrics.average_cpc_minor, currency),
-    conversions: metrics.conversions,
-    conversion_rate: metrics.conversion_rate,
-    cpa: metrics.cpa_minor === null ? null : fromMinorUnits(metrics.cpa_minor, currency),
-    conversion_value: fromMinorUnits(metrics.conversion_value_minor, currency),
-    roas: metrics.roas,
+    spend: moneyOrNull(source.google_ads_spend_minor, currency) ?? fromMinorUnits(0, currency),
+    impressions: finiteNumber(source.impressions) ?? 0,
+    clicks,
+    ctr: ctrPercent === null ? null : ctrPercent / 100,
+    average_cpc: moneyOrNull(source.average_cpc_minor, currency),
+    conversions,
+    conversion_rate: clicks > 0 ? conversions / clicks : null,
+    cpa: moneyOrNull(source.google_ads_cpa_minor, currency),
+    conversion_value: moneyOrNull(source.google_conversion_value_minor, currency),
+    roas: finiteNumber(source.google_ads_roas),
   }
 }
 
-export function normalizeGoogleAdsEntity(entity: GoogleAdsEntityDto): GoogleAdsEntity {
-  return { ...entity, metrics: normalizeAdvertisingMetrics(entity.metrics) }
+function sumField(rows: readonly AnalyticsRowDto[], field: keyof AdvertisingMetricsDto): number {
+  return rows.reduce((sum, row) => sum + (finiteNumber(row.metrics?.[field]) ?? 0), 0)
 }
 
-export function normalizeGoogleAdsCampaign(entity: GoogleAdsCampaignDto): GoogleAdsCampaign {
-  return { ...entity, metrics: normalizeAdvertisingMetrics(entity.metrics) }
-}
+/** Итог по одной валюте: суммы складываются, производные метрики пересчитываются из сумм. */
+function totalForCurrency(rows: readonly AnalyticsRowDto[], currency: string): AdvertisingMetrics {
+  const spendMinor = sumField(rows, 'google_ads_spend_minor')
+  const impressions = sumField(rows, 'impressions')
+  const clicks = sumField(rows, 'ad_clicks')
+  const conversions = sumField(rows, 'google_conversions')
+  const hasValue = rows.some(
+    (row) => finiteNumber(row.metrics?.google_conversion_value_minor) !== null,
+  )
+  const valueMinor = sumField(rows, 'google_conversion_value_minor')
 
-export function normalizeGoogleAdsAdGroup(entity: GoogleAdsAdGroupDto): GoogleAdsAdGroup {
-  return { ...entity, metrics: normalizeAdvertisingMetrics(entity.metrics) }
-}
-
-export function normalizeGoogleAdsAd(entity: GoogleAdsAdDto): GoogleAdsAd {
-  return { ...entity, metrics: normalizeAdvertisingMetrics(entity.metrics) }
-}
-
-export function normalizeGoogleAdsKeyword(entity: GoogleAdsKeywordDto): GoogleAdsKeyword {
-  return { ...entity, metrics: normalizeAdvertisingMetrics(entity.metrics) }
-}
-
-export function normalizeGoogleAdsSearchTerm(entity: GoogleAdsSearchTermDto): GoogleAdsSearchTerm {
-  return { ...entity, metrics: normalizeAdvertisingMetrics(entity.metrics) }
-}
-
-export function normalizeGoogleAdsDimension(dimension: GoogleAdsDimensionDto): GoogleAdsDimension {
-  return { ...dimension, metrics: normalizeAdvertisingMetrics(dimension.metrics) }
+  return {
+    spend: fromMinorUnits(Math.round(spendMinor), currency),
+    impressions,
+    clicks,
+    ctr: impressions > 0 ? clicks / impressions : null,
+    average_cpc: clicks > 0 ? fromMinorUnits(Math.round(spendMinor / clicks), currency) : null,
+    conversions,
+    conversion_rate: clicks > 0 ? conversions / clicks : null,
+    cpa: conversions > 0 ? fromMinorUnits(Math.round(spendMinor / conversions), currency) : null,
+    conversion_value: hasValue ? fromMinorUnits(Math.round(valueMinor), currency) : null,
+    roas: hasValue && spendMinor > 0 ? valueMinor / spendMinor : null,
+  }
 }
 
 export function normalizeAnalyticsOverview(overview: AnalyticsOverviewDto): AnalyticsOverview {
+  const rows = overview.rows ?? []
+  const currencies = [...new Set(rows.map((row) => row.currency_code))]
+
   return {
-    ...overview,
+    from: overview.from,
+    to: overview.to,
     data_source: overview.data_source ?? 'unverified',
-    rows: overview.rows.map((row) => ({
-      ...row,
-      metrics: normalizeAdvertisingMetrics(row.metrics),
+    rows: rows.map((row) => ({
+      google_ads_account_id: row.key,
+      account_name: row.label ?? row.key,
+      metrics: normalizeAdvertisingMetrics(row.metrics, row.currency_code),
     })),
-    totals: (overview.totals ?? []).map(normalizeAdvertisingMetrics),
+    // Backend отдаёт итог строками (сейчас одна строка `all` на валюту), отдельного `totals` нет.
+    totals: overview.totals
+      ? overview.totals.map((total) => normalizeAdvertisingMetrics(total, total.currency_code))
+      : currencies.map((currency) =>
+          totalForCurrency(
+            rows.filter((row) => row.currency_code === currency),
+            currency,
+          ),
+        ),
   }
 }
 
-function normalizeBreakdownRow(row: GoogleAdsBreakdownRowDto): GoogleAdsBreakdownRow {
-  return { ...row, metrics: normalizeAdvertisingMetrics(row.metrics) } as GoogleAdsBreakdownRow
+/**
+ * Собирает строку frontend-модели из пары `key`/`label` backend. Атрибуты, которых в ответе
+ * разреза нет (аккаунт, статус, тип, родительские ID), остаются `null` до доработки backend.
+ */
+function normalizeBreakdownRow(
+  row: AnalyticsRowDto,
+  groupBy: BreakdownGroup,
+): GoogleAdsBreakdownRow {
+  const metrics = normalizeAdvertisingMetrics(row.metrics, row.currency_code)
+  const key = String(row.key)
+  const label = row.label ?? null
+  const entity = { id: key, google_ads_account_id: null, name: label, status: null, metrics }
+
+  switch (groupBy) {
+    case 'account':
+      return { google_ads_account_id: key, account_name: label ?? key, metrics }
+    case 'day':
+      return { date: key, currency_code: row.currency_code, metrics }
+    case 'campaign':
+      return { ...entity, campaign_id: key, type: null }
+    case 'ad_group':
+      return { ...entity, campaign_id: null, ad_group_id: key }
+    case 'ad':
+      // Заголовка объявления в разрезе нет: backend дублирует ID в `label`.
+      return {
+        ...entity,
+        name: label === key ? null : label,
+        campaign_id: null,
+        ad_group_id: null,
+        ad_id: key,
+        type: null,
+      }
+    case 'keyword':
+      return { ...entity, campaign_id: null, ad_group_id: null, keyword_id: key, match_type: null }
+    case 'search_term':
+      return {
+        ...entity,
+        campaign_id: null,
+        ad_group_id: null,
+        keyword_id: key,
+        match_type: null,
+        privacy_restricted: false,
+      }
+    case 'device':
+      return { google_ads_account_id: null, device: key.toUpperCase(), metrics }
+    case 'country':
+      return {
+        google_ads_account_id: null,
+        country: key,
+        region: null,
+        city: null,
+        geo_id: null,
+        metrics,
+      }
+    case 'city':
+      return {
+        google_ads_account_id: null,
+        country: '',
+        region: null,
+        city: key,
+        geo_id: null,
+        metrics,
+      }
+    default:
+      return entity
+  }
 }
 
 export function normalizeAnalyticsBreakdown(breakdown: AnalyticsBreakdownDto): AnalyticsBreakdown {
+  const rows = breakdown.rows ?? []
   return {
-    ...breakdown,
-    rows: breakdown.rows.map(normalizeBreakdownRow),
-    pagination: normalizePagination(breakdown.pagination, undefined, breakdown.rows.length),
+    from: breakdown.from,
+    to: breakdown.to,
+    group_by: breakdown.group_by,
+    data_source: breakdown.data_source ?? 'unverified',
+    rows: rows.map((row) => normalizeBreakdownRow(row, breakdown.group_by)),
+    pagination: normalizePagination(breakdown.pagination ?? undefined, undefined, rows.length),
   }
 }
 

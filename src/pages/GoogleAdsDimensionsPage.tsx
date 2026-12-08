@@ -15,7 +15,6 @@ import type {
 import { ApiErrorState } from '../components/ApiErrorState'
 import { GoogleAdsAccountPicker } from '../components/GoogleAdsAccountPicker'
 import { ColumnSettings, DataTable, ExportButton, FilterBar, ValueCell } from '../components/list'
-import { PendingData, pendingColumn } from '../components/pending'
 import { dictionaryOptions, devices, getLabel, type DeviceCode } from '../lib/dictionaries'
 import { useColumnPreferences } from '../lib/columnPreferences'
 import { formatMoney, formatNumber, formatPercent } from '../lib/format'
@@ -72,16 +71,11 @@ const countryLabels: Record<string, string> = {
 
 type TableSortState = Pick<UrlFiltersApi, 'sort' | 'order'>
 
-const GEO_FILTERS_PENDING = 'analytics.geo-filters'
-
 function sortOrder(filters: TableSortState, key: string): TableSortOrder {
   return filters.sort === key ? (filters.order === 'asc' ? 'ascend' : 'descend') : null
 }
 
-function metricColumns<T extends GoogleAdsDimension>(
-  filters: TableSortState,
-  cpaPending = false,
-): TableColumnsType<T> {
+function metricColumns<T extends GoogleAdsDimension>(filters: TableSortState): TableColumnsType<T> {
   const metric = (
     key: keyof AdvertisingMetrics,
     render: (value: AdvertisingMetrics[keyof AdvertisingMetrics]) => string,
@@ -101,22 +95,15 @@ function metricColumns<T extends GoogleAdsDimension>(
     metric('average_cpc', (value) => formatMoney(value as AdvertisingMetrics['average_cpc'])),
     metric('spend', (value) => formatMoney(value as AdvertisingMetrics['spend'])),
     metric('conversions', (value) => formatNumber(value as number)),
-    // В разрезе device backend не отдаёт CPA — колонка остаётся на месте заглушкой.
-    cpaPending
-      ? pendingColumn<T>(
-          'analytics.device-cpa',
-          metric('cpa', (value) => formatMoney(value as AdvertisingMetrics['cpa'])),
-        )
-      : metric('cpa', (value) => formatMoney(value as AdvertisingMetrics['cpa'])),
+    metric('cpa', (value) => formatMoney(value as AdvertisingMetrics['cpa'])),
   ]
 }
 
 function accountColumn<T extends GoogleAdsDimension>(
   accountNames: ReadonlyMap<string, string>,
 ): TableColumnsType<T> {
-  // Аккаунт backend в строке разреза пока не отдаёт.
   return [
-    pendingColumn<T>('analytics.row-attributes', {
+    {
       key: 'account',
       title: columnLabels.account,
       fixed: 'left',
@@ -130,7 +117,7 @@ function accountColumn<T extends GoogleAdsDimension>(
           }
         />
       ),
-    }),
+    },
   ]
 }
 
@@ -173,7 +160,7 @@ function deviceColumns(
       sortOrder: sortOrder(filters, 'device'),
       render: (value: string) => <strong>{getLabel(devices, value) ?? value}</strong>,
     },
-    ...metricColumns<GoogleAdsDeviceRow>(filters, true),
+    ...metricColumns<GoogleAdsDeviceRow>(filters),
   ]
 }
 
@@ -278,11 +265,9 @@ export function GoogleAdsDimensionsPage({ kind }: { kind: DimensionPageKind }) {
     ...accountScope,
     group_by: config.groupBy,
   }
-  // Backend отклоняет group_by=geography (400), поэтому запросы географии не отправляются,
-  // а на месте таблицы и геофильтров стоят заглушки `analytics.geography` / `analytics.geo-filters`.
   const tableQuery = useAnalyticsBreakdownListQuery<GoogleAdsGeoRow | GoogleAdsDeviceRow>(
     queryParams,
-    { enabled: enabled && kind !== 'geography' },
+    { enabled },
   )
   const campaignReferences = useAnalyticsBreakdownListQuery<GoogleAdsCampaign>(
     { ...hierarchyReferenceQueryFromUrl(filters), ...accountScope, group_by: 'campaign' },
@@ -294,7 +279,7 @@ export function GoogleAdsDimensionsPage({ kind }: { kind: DimensionPageKind }) {
   )
   const geographyReferences = useAnalyticsBreakdownListQuery<GoogleAdsGeoRow>(
     { ...dimensionReferenceQueryFromUrl(filters), ...accountScope, group_by: 'geography' },
-    { enabled: false },
+    { enabled: enabled && kind === 'geography' },
   )
   const deviceSummaryQuery = useAnalyticsBreakdownListQuery<GoogleAdsDeviceRow>(
     { ...dimensionReferenceQueryFromUrl(filters), ...accountScope, group_by: 'device' },
@@ -371,22 +356,22 @@ export function GoogleAdsDimensionsPage({ kind }: { kind: DimensionPageKind }) {
       key: 'country',
       label: 'Страна',
       options: countryOptions,
+      allLabel: geographyReferences.isPending ? 'Загрузка…' : 'Все',
       clearOnChange: ['region', 'city', 'geo_id'],
-      pending: GEO_FILTERS_PENDING,
     },
     {
       key: 'region',
       label: 'Регион',
       options: uniqueOptions(regionRows.map((row) => row.region)),
+      allLabel: geographyReferences.isPending ? 'Загрузка…' : 'Все',
       clearOnChange: ['city', 'geo_id'],
-      pending: GEO_FILTERS_PENDING,
     },
     {
       key: 'city',
       label: 'Город',
       options: uniqueOptions(cityRows.map((row) => row.city)),
+      allLabel: geographyReferences.isPending ? 'Загрузка…' : 'Все',
       clearOnChange: ['geo_id'],
-      pending: GEO_FILTERS_PENDING,
     },
   ]
 
@@ -401,20 +386,6 @@ export function GoogleAdsDimensionsPage({ kind }: { kind: DimensionPageKind }) {
       )
     if (!accounts.length) return <Empty description="Google Ads аккаунты ещё не добавлены" />
     if (!selectedAccountIds.length) return <Empty description="Выберите Google Ads аккаунты" />
-    if (kind === 'geography') {
-      return (
-        <>
-          <Alert
-            className={styles.geoNote}
-            type="warning"
-            showIcon
-            title="Разрез по географии временно недоступен"
-            description="Backend пока не отдаёт географию: запрос разреза возвращает ошибку. Таблица и фильтры по стране, региону и городу заработают после доработки backend."
-          />
-          <PendingData id="analytics.geography" variant="screen" />
-        </>
-      )
-    }
     return (
       <DataTable
         query={tableQuery}
@@ -422,7 +393,6 @@ export function GoogleAdsDimensionsPage({ kind }: { kind: DimensionPageKind }) {
         filters={filters}
         rowKey={dimensionRowKey}
         emptyText="По выбранным аккаунтам, периоду и фильтрам данных нет"
-        sortPending="analytics.sorting"
       />
     )
   }
@@ -488,7 +458,6 @@ export function GoogleAdsDimensionsPage({ kind }: { kind: DimensionPageKind }) {
                       key: 'geo_id',
                       label: 'Geo ID',
                       options: uniqueOptions(geoIdRows.map((row) => row.geo_id)),
-                      pending: GEO_FILTERS_PENDING,
                     },
                   ]
                 : []

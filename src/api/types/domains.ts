@@ -73,6 +73,8 @@ export interface AdvertisingMetricsDto {
   /** Проценты (0–100), а не доля. */
   ctr_percent?: number | null
   google_ads_cpa_minor?: number | null
+  /** Доля (0–1): конверсии / клики. */
+  conversion_rate?: number | null
 }
 
 export interface AdvertisingMetrics {
@@ -83,24 +85,43 @@ export interface AdvertisingMetrics {
   ctr: NullableMetric
   average_cpc: Money | null
   conversions: number
-  /** Доля (0–1), считается на frontend как конверсии / клики. */
+  /** Доля (0–1): конверсии / клики. */
   conversion_rate: NullableMetric
   cpa: Money | null
   conversion_value: Money | null
   roas: NullableMetric
 }
 
-/** Строка аналитики backend: измерение задано парой `key`/`label`, валюта — на уровне строки. */
+/**
+ * Строка аналитики backend: измерение задано парой `key`/`label`, валюта — на уровне строки.
+ * Атрибуты сущности приходят только в тех разрезах, где они применимы.
+ */
 export interface AnalyticsRowDto {
   key: string
   label?: string | null
   currency_code: CurrencyCode
   metrics?: AdvertisingMetricsDto | null
+  ads_account_id?: EntityId | null
+  /** `ENABLED` / `PAUSED` / `REMOVED`; у поисковых фраз — `NONE` / `ADDED` / `EXCLUDED`. */
+  status?: string | null
+  type?: string | null
+  /** `BROAD` / `PHRASE` / `EXACT`. */
+  match_type?: string | null
+  campaign_id?: string | null
+  ad_group_id?: string | null
+  ad_id?: string | null
+  keyword_id?: string | null
+  headline?: string | null
+  device?: string | null
+  country?: string | null
+  region?: string | null
+  city?: string | null
+  geo_id?: string | null
 }
 
 interface GoogleAdsEntityIdentity {
   id: string
-  /** `null`, пока backend не отдаёт аккаунт в строке разреза. */
+  /** `null`, если backend не указал аккаунт строки. */
   google_ads_account_id: EntityId | null
   name: string | null
   status: GoogleAdsEntityStatus | null
@@ -176,18 +197,16 @@ export interface AnalyticsOverviewRow {
   metrics: AdvertisingMetrics
 }
 
-export interface AnalyticsMetricTotalDto extends AdvertisingMetricsDto {
-  currency_code: CurrencyCode
-}
-
 export type AnalyticsMetricTotal = AdvertisingMetrics
 
 export interface AnalyticsOverviewDto {
   from: IsoDate
   to: IsoDate
-  data_source?: DataSource
+  /** `demo` / `google_ads` / `unverified`, либо `all` для смешанной выборки. */
+  data_source?: string | null
   rows?: AnalyticsRowDto[] | null
-  totals?: AnalyticsMetricTotalDto[] | null
+  /** Итоги по валютам в том же виде, что и строки: `{ key: 'all', currency_code, metrics }`. */
+  totals?: AnalyticsRowDto[] | null
 }
 
 export interface AnalyticsOverview {
@@ -211,7 +230,8 @@ export interface AnalyticsBreakdownDto {
   from: IsoDate
   to: IsoDate
   group_by: BreakdownGroup
-  data_source?: DataSource
+  /** `demo` / `google_ads` / `unverified`, либо `all` для смешанной выборки. */
+  data_source?: string | null
   rows?: AnalyticsRowDto[] | null
   pagination?: { limit: number; offset: number; total?: number } | null
 }

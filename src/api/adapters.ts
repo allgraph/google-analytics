@@ -11,6 +11,9 @@ import type {
   AnalyticsRowDto,
   BreakdownGroup,
   DataEnvelope,
+  DataSource,
+  GoogleAdsEntityStatus,
+  GoogleAdsMatchType,
   ErrorBody,
   ErrorEnvelope,
   ListEnvelope,
@@ -169,7 +172,8 @@ export function normalizeAdvertisingMetrics(
     ctr: ctrPercent === null ? null : ctrPercent / 100,
     average_cpc: moneyOrNull(source.average_cpc_minor, currency),
     conversions,
-    conversion_rate: clicks > 0 ? conversions / clicks : null,
+    conversion_rate:
+      clicks > 0 ? (finiteNumber(source.conversion_rate) ?? conversions / clicks) : null,
     cpa: moneyOrNull(source.google_ads_cpa_minor, currency),
     conversion_value: moneyOrNull(source.google_conversion_value_minor, currency),
     roas: finiteNumber(source.google_ads_roas),
@@ -205,94 +209,132 @@ function totalForCurrency(rows: readonly AnalyticsRowDto[], currency: string): A
   }
 }
 
+function totalsByCurrency(rows: readonly AnalyticsRowDto[]): AdvertisingMetrics[] {
+  const currencies = [...new Set(rows.map((row) => row.currency_code))]
+  return currencies.map((currency) =>
+    totalForCurrency(
+      rows.filter((row) => row.currency_code === currency),
+      currency,
+    ),
+  )
+}
+
 export function normalizeAnalyticsOverview(overview: AnalyticsOverviewDto): AnalyticsOverview {
   const rows = overview.rows ?? []
-  const currencies = [...new Set(rows.map((row) => row.currency_code))]
 
   return {
     from: overview.from,
     to: overview.to,
-    data_source: overview.data_source ?? 'unverified',
+    data_source: normalizeDataSource(overview.data_source),
     rows: rows.map((row) => ({
-      google_ads_account_id: row.key,
+      google_ads_account_id: row.ads_account_id ?? row.key,
       account_name: row.label ?? row.key,
       metrics: normalizeAdvertisingMetrics(row.metrics, row.currency_code),
     })),
-    // Backend отдаёт итог строками (сейчас одна строка `all` на валюту), отдельного `totals` нет.
-    totals: overview.totals
-      ? overview.totals.map((total) => normalizeAdvertisingMetrics(total, total.currency_code))
-      : currencies.map((currency) =>
-          totalForCurrency(
-            rows.filter((row) => row.currency_code === currency),
-            currency,
-          ),
-        ),
+    // Итоги backend отдаёт строками `{ key: 'all', currency_code, metrics }`; если их нет,
+    // они считаются по валютам из строк аккаунтов.
+    totals: overview.totals ? totalsByCurrency(overview.totals) : totalsByCurrency(rows),
   }
 }
 
-/**
- * Собирает строку frontend-модели из пары `key`/`label` backend. Атрибуты, которых в ответе
- * разреза нет (аккаунт, статус, тип, родительские ID), остаются `null` до доработки backend.
- */
+/** Backend помечает смешанную выборку значением `all` — для frontend это «не подтверждено». */
+function normalizeDataSource(value: unknown): DataSource {
+  return value === 'demo' || value === 'google_ads' ? value : 'unverified'
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value ? value : null
+}
+
+function entityStatus(value: unknown): GoogleAdsEntityStatus | null {
+  const status = text(value)?.toLowerCase()
+  return status === 'enabled' || status === 'paused' || status === 'removed' ? status : null
+}
+
+function matchType(value: unknown): GoogleAdsMatchType | null {
+  const match = text(value)?.toLowerCase()
+  return match === 'broad' || match === 'phrase' || match === 'exact' ? match : null
+}
+
+/** Собирает строку frontend-модели из строки backend для заданного разреза. */
 function normalizeBreakdownRow(
   row: AnalyticsRowDto,
   groupBy: BreakdownGroup,
 ): GoogleAdsBreakdownRow {
   const metrics = normalizeAdvertisingMetrics(row.metrics, row.currency_code)
   const key = String(row.key)
-  const label = row.label ?? null
-  const entity = { id: key, google_ads_account_id: null, name: label, status: null, metrics }
+  const label = text(row.label)
+  const accountId = text(row.ads_account_id)
+  const campaignId = text(row.campaign_id)
+  const adGroupId = text(row.ad_group_id)
+  // ID ключевых слов и тексты фраз повторяются в разных группах, поэтому ключ строки таблицы
+  // составной: аккаунт, родители и собственный ключ.
+  const entity = {
+    id: [accountId, campaignId, adGroupId, key].filter(Boolean).join('|'),
+    google_ads_account_id: accountId,
+    name: label,
+    status: entityStatus(row.status),
+    metrics,
+  }
+  const geography = {
+    google_ads_account_id: accountId,
+    country: text(row.country) ?? '',
+    region: text(row.region),
+    city: text(row.city),
+    geo_id: text(row.geo_id),
+    metrics,
+  }
 
   switch (groupBy) {
     case 'account':
-      return { google_ads_account_id: key, account_name: label ?? key, metrics }
+      return { google_ads_account_id: accountId ?? key, account_name: label ?? key, metrics }
     case 'day':
       return { date: key, currency_code: row.currency_code, metrics }
     case 'campaign':
-      return { ...entity, campaign_id: key, type: null }
+      return { ...entity, campaign_id: campaignId ?? key, type: text(row.type) }
     case 'ad_group':
-      return { ...entity, campaign_id: null, ad_group_id: key }
+      return { ...entity, campaign_id: campaignId, ad_group_id: adGroupId ?? key }
     case 'ad':
-      // Заголовка объявления в разрезе нет: backend дублирует ID в `label`.
       return {
         ...entity,
-        name: label === key ? null : label,
-        campaign_id: null,
-        ad_group_id: null,
-        ad_id: key,
-        type: null,
+        // `label` объявления дублирует его ID, заголовок приходит отдельным полем.
+        name: text(row.headline) ?? (label === key ? null : label),
+        campaign_id: campaignId,
+        ad_group_id: adGroupId,
+        ad_id: text(row.ad_id) ?? key,
+        type: text(row.type),
       }
     case 'keyword':
-      return { ...entity, campaign_id: null, ad_group_id: null, keyword_id: key, match_type: null }
+      return {
+        ...entity,
+        campaign_id: campaignId,
+        ad_group_id: adGroupId,
+        keyword_id: text(row.keyword_id) ?? key,
+        match_type: matchType(row.match_type),
+      }
     case 'search_term':
       return {
         ...entity,
-        campaign_id: null,
-        ad_group_id: null,
-        keyword_id: key,
-        match_type: null,
+        campaign_id: campaignId,
+        ad_group_id: adGroupId,
+        keyword_id: text(row.keyword_id) ?? '',
+        match_type: matchType(row.match_type),
         privacy_restricted: false,
       }
     case 'device':
-      return { google_ads_account_id: null, device: key.toUpperCase(), metrics }
+      return {
+        google_ads_account_id: accountId,
+        device: (text(row.device) ?? key).toUpperCase(),
+        metrics,
+      }
     case 'country':
-      return {
-        google_ads_account_id: null,
-        country: key,
-        region: null,
-        city: null,
-        geo_id: null,
-        metrics,
-      }
+      return { ...geography, country: geography.country || key }
+    case 'region':
+      return { ...geography, region: geography.region ?? key }
     case 'city':
-      return {
-        google_ads_account_id: null,
-        country: '',
-        region: null,
-        city: key,
-        geo_id: null,
-        metrics,
-      }
+      return { ...geography, city: geography.city ?? key }
+    case 'geography':
+      return geography
     default:
       return entity
   }
@@ -304,7 +346,7 @@ export function normalizeAnalyticsBreakdown(breakdown: AnalyticsBreakdownDto): A
     from: breakdown.from,
     to: breakdown.to,
     group_by: breakdown.group_by,
-    data_source: breakdown.data_source ?? 'unverified',
+    data_source: normalizeDataSource(breakdown.data_source),
     rows: rows.map((row) => normalizeBreakdownRow(row, breakdown.group_by)),
     pagination: normalizePagination(breakdown.pagination ?? undefined, undefined, rows.length),
   }

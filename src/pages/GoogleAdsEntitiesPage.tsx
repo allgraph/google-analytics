@@ -16,7 +16,6 @@ import type {
 import { GoogleAdsAccountPicker } from '../components/GoogleAdsAccountPicker'
 import { ApiErrorState } from '../components/ApiErrorState'
 import { ColumnSettings, DataTable, ExportButton, FilterBar, ValueCell } from '../components/list'
-import { pendingColumn } from '../components/pending'
 import { useColumnPreferences } from '../lib/columnPreferences'
 import { formatMoney, formatNumber, formatPercent } from '../lib/format'
 import { accountIdsFromUrl, accountIdsToUrl } from '../lib/googleAdsUrlState'
@@ -55,8 +54,6 @@ const statusLabels = { enabled: 'Активно', paused: 'Приостанов�
 
 type TableSortState = Pick<UrlFiltersApi, 'sort' | 'order'>
 
-const ATTRIBUTES_PENDING = 'analytics.row-attributes'
-
 /** Статус-пилюля из прототипа: точка + подпись, цвет по состоянию. */
 function StatusPill({ status }: { status: keyof typeof statusLabels }) {
   if (!statusLabels[status]) return <ValueCell value={null} />
@@ -88,9 +85,8 @@ function commonColumns<T extends GoogleAdsEntity>(
     align: 'right' as const,
     render: (_value: unknown, row: T) => render(row.metrics[key] as never),
   })
-  // Аккаунт, статус, соответствие и родителей backend в строке разреза пока не отдаёт.
   return [
-    pendingColumn<T>(ATTRIBUTES_PENDING, {
+    {
       key: 'account',
       title: 'Аккаунт',
       render: (_value: unknown, row: T) => (
@@ -102,8 +98,8 @@ function commonColumns<T extends GoogleAdsEntity>(
           }
         />
       ),
-    }),
-    pendingColumn<T>(ATTRIBUTES_PENDING, {
+    },
+    {
       key: 'match_type',
       title: labels.match_type,
       dataIndex: 'match_type',
@@ -112,29 +108,29 @@ function commonColumns<T extends GoogleAdsEntity>(
       render: (value) => (
         <ValueCell value={value ? matchLabels[value as keyof typeof matchLabels] : null} />
       ),
-    }),
-    pendingColumn<T>(ATTRIBUTES_PENDING, {
+    },
+    {
       key: 'status',
       title: labels.status,
       dataIndex: 'status',
       sorter: true,
       sortOrder: sortOrder(filters, 'status'),
       render: (value) => <StatusPill status={value as keyof typeof statusLabels} />,
-    }),
-    pendingColumn<T>(ATTRIBUTES_PENDING, {
+    },
+    {
       key: 'campaign_id',
       title: labels.campaign_id,
       dataIndex: 'campaign_id',
       sorter: true,
       sortOrder: sortOrder(filters, 'campaign_id'),
-    }),
-    pendingColumn<T>(ATTRIBUTES_PENDING, {
+    },
+    {
       key: 'ad_group_id',
       title: labels.ad_group_id,
       dataIndex: 'ad_group_id',
       sorter: true,
       sortOrder: sortOrder(filters, 'ad_group_id'),
-    }),
+    },
     {
       key: 'keyword_id',
       title: labels.keyword_id,
@@ -228,7 +224,6 @@ function EntityTable<T extends GoogleAdsEntity>({
       filters={filters}
       rowKey="id"
       onRowClick={onRowClick}
-      sortPending="analytics.sorting"
     />
   )
 }
@@ -319,13 +314,11 @@ export function GoogleAdsEntitiesPage({ kind }: { kind: PageKind }) {
           key: 'status',
           label: 'Статус',
           options: Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
-          pending: 'analytics.status-filters',
         },
         {
           key: 'match_type',
           label: 'Соответствие',
           options: Object.entries(matchLabels).map(([value, label]) => ({ value, label })),
-          pending: 'analytics.status-filters',
         },
       ]}
       more={[
@@ -344,9 +337,9 @@ export function GoogleAdsEntitiesPage({ kind }: { kind: PageKind }) {
           ],
         },
         { key: 'country', label: 'Страна', text: true },
-        { key: 'region', label: 'Регион', text: true, pending: 'analytics.geo-filters' },
+        { key: 'region', label: 'Регион', text: true },
         { key: 'city', label: 'Город', text: true },
-        { key: 'geo_id', label: 'Geo ID', text: true, pending: 'analytics.geo-filters' },
+        { key: 'geo_id', label: 'Geo ID', text: true },
       ]}
       search={{
         filterKey: searchKey,

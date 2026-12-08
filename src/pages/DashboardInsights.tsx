@@ -12,7 +12,6 @@ import type {
   SortOrder,
 } from '../api/types'
 import { ApiErrorState } from '../components/ApiErrorState'
-import { PendingData } from '../components/pending'
 import { formatMoney, formatNumber, formatPercent } from '../lib/format'
 import {
   aggregateDailySeries,
@@ -26,9 +25,6 @@ import {
   type DashboardChartSeries,
 } from './dashboard'
 import styles from './DashboardInsights.module.css'
-
-/** Backend игнорирует `sort`/`order`: до его доработки колонки не сортируются. */
-const SERVER_SORTING_READY = false
 
 type ChartMode = 'aggregate' | 'comparison'
 type SortField =
@@ -206,11 +202,7 @@ function AccountComparisonTable({
   return (
     <Table<AnalyticsOverviewRow>
       className={styles.table}
-      columns={
-        SERVER_SORTING_READY
-          ? columns
-          : columns.map((column) => ({ ...column, sorter: false, sortOrder: null }))
-      }
+      columns={columns}
       dataSource={rows}
       rowKey="google_ads_account_id"
       size="middle"
@@ -449,15 +441,7 @@ export function DashboardInsights({ query, accounts, totals }: DashboardInsights
         <div className={styles.sectionHeader}>
           <div>
             <h2 id="account-comparison-title">Сравнение аккаунтов</h2>
-            {SERVER_SORTING_READY ? (
-              <p>Сортировка выполняется на сервере для выбранного периода.</p>
-            ) : (
-              <p>
-                <PendingData id="analytics.sorting" variant="action">
-                  Сортировка недоступна
-                </PendingData>
-              </p>
-            )}
+            <p>Сортировка выполняется на сервере для выбранного периода.</p>
           </div>
         </div>
         <AccountComparisonTable

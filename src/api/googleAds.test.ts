@@ -144,15 +144,32 @@ describe('advertising metric adapters', () => {
     })
   })
 
-  it('builds overview totals per currency from backend rows', () => {
+  it('uses the backend conversion rate and falls back to conversions / clicks', () => {
+    expect(
+      normalizeAdvertisingMetrics(metrics({ conversion_rate: 0.25 }), 'EUR').conversion_rate,
+    ).toBe(0.25)
+    expect(normalizeAdvertisingMetrics(metrics(), 'EUR').conversion_rate).toBe(0.1)
+    expect(
+      normalizeAdvertisingMetrics(metrics({ ad_clicks: 0, conversion_rate: 0 }), 'EUR')
+        .conversion_rate,
+    ).toBeNull()
+  })
+
+  it('reads overview totals from backend total rows', () => {
     const source: AnalyticsOverviewDto = {
       from: '2026-09-01',
       to: '2026-09-15',
-      rows: [row('all', 'All', 'EUR'), row('all', 'All', 'CHF', { google_ads_spend_minor: 500 })],
+      data_source: 'all',
+      rows: [{ ...row('acc-1', 'Account one'), ads_account_id: 'acc-1' }],
+      totals: [row('all', 'All', 'EUR'), row('all', 'All', 'CHF', { google_ads_spend_minor: 500 })],
     }
 
     const result = normalizeAnalyticsOverview(source)
     expect(result.data_source).toBe('unverified')
+    expect(result.rows[0]).toMatchObject({
+      google_ads_account_id: 'acc-1',
+      account_name: 'Account one',
+    })
     expect(result.totals.map((total) => total.spend)).toEqual([
       { amount: '123.45', currency: 'EUR' },
       { amount: '5.00', currency: 'CHF' },
@@ -167,6 +184,18 @@ describe('advertising metric adapters', () => {
     })
   })
 
+  it('builds overview totals from account rows when totals are absent', () => {
+    const result = normalizeAnalyticsOverview({
+      from: '2026-09-01',
+      to: '2026-09-15',
+      rows: [row('acc-1', 'One'), row('acc-2', 'Two'), row('acc-3', 'Three', 'CHF')],
+    })
+    expect(result.totals.map((total) => total.spend)).toEqual([
+      { amount: '246.90', currency: 'EUR' },
+      { amount: '123.45', currency: 'CHF' },
+    ])
+  })
+
   it('accepts a successful empty overview', () => {
     const empty = { from: '2026-08-18T00:00:00Z', to: '2026-09-17T00:00:00Z' }
     expect(normalizeAnalyticsOverview({ ...empty, rows: [] })).toMatchObject({
@@ -174,81 +203,131 @@ describe('advertising metric adapters', () => {
       totals: [],
       data_source: 'unverified',
     })
-    expect(normalizeAnalyticsOverview({ ...empty, rows: null }).totals).toEqual([])
+    expect(normalizeAnalyticsOverview({ ...empty, rows: null, totals: null }).totals).toEqual([])
   })
 
-  it('builds frontend rows from key and label for every breakdown group', () => {
+  it('builds frontend rows with entity attributes for every breakdown group', () => {
     const breakdown = (group_by: AnalyticsBreakdownDto['group_by'], rows: AnalyticsRowDto[]) =>
       normalizeAnalyticsBreakdown({ from: '2026-09-01', to: '2026-09-15', group_by, rows }).rows
+    const attributes = { ads_account_id: 'acc-1', status: 'ENABLED' }
 
-    expect(breakdown('account', [row('acc-1', 'Account one')])[0]).toMatchObject({
-      google_ads_account_id: 'acc-1',
-      account_name: 'Account one',
-    })
+    expect(
+      breakdown('account', [{ ...row('acc-1', 'Account one'), ...attributes }])[0],
+    ).toMatchObject({ google_ads_account_id: 'acc-1', account_name: 'Account one' })
     expect(breakdown('day', [row('2026-09-02', '2026-09-02')])[0]).toMatchObject({
       date: '2026-09-02',
       currency_code: 'EUR',
     })
-    expect(breakdown('campaign', [row('111', 'Brand')])[0]).toMatchObject({
-      id: '111',
+    expect(
+      breakdown('campaign', [
+        { ...row('111', 'Brand'), ...attributes, campaign_id: '111', type: 'SEARCH' },
+      ])[0],
+    ).toMatchObject({
+      id: 'acc-1|111|111',
+      google_ads_account_id: 'acc-1',
       campaign_id: '111',
       name: 'Brand',
-      status: null,
-      type: null,
-      google_ads_account_id: null,
+      status: 'enabled',
+      type: 'SEARCH',
     })
-    expect(breakdown('ad_group', [row('222', 'Group')])[0]).toMatchObject({
-      id: '222',
-      ad_group_id: '222',
-      campaign_id: null,
-      name: 'Group',
-    })
-    expect(breakdown('ad', [row('333', '333')])[0]).toMatchObject({
-      id: '333',
+    expect(
+      breakdown('ad_group', [
+        {
+          ...row('222', 'Group'),
+          ...attributes,
+          status: 'PAUSED',
+          campaign_id: '111',
+          ad_group_id: '222',
+        },
+      ])[0],
+    ).toMatchObject({ ad_group_id: '222', campaign_id: '111', name: 'Group', status: 'paused' })
+    expect(
+      breakdown('ad', [
+        {
+          ...row('333', '333'),
+          ...attributes,
+          campaign_id: '111',
+          ad_group_id: '222',
+          ad_id: '333',
+          headline: 'Buy now',
+          type: 'RESPONSIVE_SEARCH_AD',
+        },
+      ])[0],
+    ).toMatchObject({
       ad_id: '333',
-      name: null,
+      ad_group_id: '222',
+      campaign_id: '111',
+      name: 'Buy now',
+      type: 'RESPONSIVE_SEARCH_AD',
     })
-    expect(breakdown('keyword', [row('unattributed', 'Unattributed')])[0]).toMatchObject({
-      id: 'unattributed',
-      keyword_id: 'unattributed',
-      match_type: null,
-    })
-    expect(breakdown('search_term', [row('buy shoes', 'buy shoes')])[0]).toMatchObject({
+    expect(breakdown('ad', [row('333', '333')])[0]).toMatchObject({ ad_id: '333', name: null })
+
+    // Один и тот же keyword_id в разных группах даёт разные ключи строк.
+    const keywords = breakdown('keyword', [
+      {
+        ...row('900', 'shoes'),
+        ...attributes,
+        ad_group_id: '222',
+        keyword_id: '900',
+        match_type: 'PHRASE',
+      },
+      {
+        ...row('900', 'shoes'),
+        ...attributes,
+        ad_group_id: '223',
+        keyword_id: '900',
+        match_type: 'EXACT',
+      },
+    ])
+    expect(keywords[0]).toMatchObject({ keyword_id: '900', match_type: 'phrase', name: 'shoes' })
+    expect(new Set(keywords.map((keyword) => ('id' in keyword ? keyword.id : ''))).size).toBe(2)
+
+    expect(
+      breakdown('search_term', [
+        { ...row('buy shoes', 'buy shoes'), ...attributes, status: 'NONE', match_type: 'EXACT' },
+      ])[0],
+    ).toMatchObject({
       name: 'buy shoes',
+      status: null,
+      match_type: 'exact',
       privacy_restricted: false,
     })
-    expect(breakdown('device', [row('mobile', 'MOBILE')])[0]).toMatchObject({ device: 'MOBILE' })
+    expect(
+      breakdown('device', [{ ...row('MOBILE', 'MOBILE'), ...attributes, device: 'MOBILE' }])[0],
+    ).toMatchObject({ google_ads_account_id: 'acc-1', device: 'MOBILE' })
+    expect(breakdown('device', [row('mobile', 'mobile')])[0]).toMatchObject({ device: 'MOBILE' })
+
+    const geo = { country: 'DE', region: 'Berlin', city: 'Berlin', geo_id: '1003854' }
+    expect(
+      breakdown('geography', [{ ...row('1003854', 'Berlin'), ...attributes, ...geo }])[0],
+    ).toMatchObject({ google_ads_account_id: 'acc-1', ...geo })
     expect(breakdown('country', [row('DE', 'DE')])[0]).toMatchObject({ country: 'DE', city: null })
+    expect(breakdown('region', [row('Bayern', 'Bayern')])[0]).toMatchObject({ region: 'Bayern' })
     expect(breakdown('city', [row('Berlin', 'Berlin')])[0]).toMatchObject({ city: 'Berlin' })
   })
 
-  it('normalizes breakdowns without pagination, data source or rows', () => {
+  it('normalizes breakdown pagination and data source', () => {
     const result = normalizeAnalyticsBreakdown({
       from: '2026-09-01',
       to: '2026-09-15',
       group_by: 'campaign',
+      data_source: 'google_ads',
       rows: [row('1', 'One'), row('2', 'Two')],
+      pagination: { limit: 2, offset: 2, total: 17 },
     })
-    expect(result.data_source).toBe('unverified')
-    expect(result.pagination).toMatchObject({ page: 1, per_page: 2, from: 1, to: 2 })
-    expect(result.pagination.total).toBeUndefined()
+    expect(result.data_source).toBe('google_ads')
+    expect(result.pagination).toMatchObject({ page: 2, per_page: 2, total: 17, from: 3, to: 4 })
 
-    const paged = normalizeAnalyticsBreakdown({
-      from: '2026-09-01',
-      to: '2026-09-15',
-      group_by: 'day',
-      rows: [row('2026-09-02', '2026-09-02')],
-      pagination: { limit: 1, offset: 1, total: 3 },
-    })
-    expect(paged.pagination).toMatchObject({ page: 2, per_page: 1, total: 3, from: 2, to: 2 })
-
-    const empty = normalizeAnalyticsBreakdown({
+    const bare = normalizeAnalyticsBreakdown({
       from: '2026-09-01',
       to: '2026-09-15',
       group_by: 'campaign',
+      data_source: 'all',
       rows: null,
     })
-    expect(empty.rows).toEqual([])
+    expect(bare.rows).toEqual([])
+    expect(bare.data_source).toBe('unverified')
+    expect(bare.pagination.total).toBeUndefined()
   })
 })
 

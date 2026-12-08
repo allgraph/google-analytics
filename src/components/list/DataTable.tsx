@@ -31,8 +31,6 @@ interface DataTableProps<T> {
   emptyText?: string
   /** Переход в следующий уровень иерархии по клику или Enter. */
   onRowClick?: (record: T) => void
-  /** Сортировка бэкендом не обеспечена: колонки не сортируются, под таблицей — пометка. */
-  sortPending?: Parameters<typeof PendingData>[0]['id']
 }
 
 /**
@@ -50,7 +48,6 @@ export function DataTable<T extends object>({
   onSelectedKeysChange,
   emptyText = 'По заданным условиям записей нет',
   onRowClick,
-  sortPending,
 }: DataTableProps<T>) {
   if (query.isPending)
     return (
@@ -68,9 +65,6 @@ export function DataTable<T extends object>({
 
   const rows = query.data?.data ?? []
   const meta = query.data?.meta
-  const tableColumns = sortPending
-    ? columns.map((column) => ({ ...column, sorter: false, sortOrder: null }))
-    : columns
 
   const handleChange: TableProps<T>['onChange'] = (_pagination, _filters, sorter) => {
     const single = Array.isArray(sorter) ? sorter[0] : (sorter as SorterResult<T>)
@@ -98,7 +92,7 @@ export function DataTable<T extends object>({
 
       <Table<T>
         className={styles.table}
-        columns={tableColumns}
+        columns={columns}
         dataSource={rows}
         rowKey={rowKey}
         size="middle"
@@ -130,14 +124,6 @@ export function DataTable<T extends object>({
             : undefined
         }
       />
-
-      {sortPending ? (
-        <div className={styles.sortPending}>
-          <PendingData id={sortPending} variant="action">
-            Сортировка недоступна
-          </PendingData>
-        </div>
-      ) : null}
 
       <TableFooter
         filters={filters}

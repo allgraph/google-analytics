@@ -2,6 +2,7 @@ import { Alert, Button, Empty, Segmented, Skeleton, Table } from 'antd'
 import type { TableColumnsType, TableProps } from 'antd'
 import type { SorterResult } from 'antd/es/table/interface'
 import { useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAnalyticsBreakdownQueries, useAnalyticsBreakdownQuery } from '../api/hooks'
 import type {
   AnalyticsBreakdownQuery,
@@ -12,8 +13,10 @@ import type {
   SortOrder,
 } from '../api/types'
 import { ApiErrorState } from '../components/ApiErrorState'
+import { appRoutes } from '../routing/routes'
 import { formatMoney, formatNumber, formatPercent } from '../lib/format'
 import {
+  accountCampaignsSearch,
   aggregateDailySeries,
   comparisonDailySeries,
   formatDashboardDay,
@@ -87,11 +90,18 @@ function AccountComparisonTable({
   sort: SortState | null
   onSortChange: (sort: SortState | null) => void
 }) {
+  const navigate = useNavigate()
+  const location = useLocation()
   const rows = useMemo(
     () => query.data?.data.rows.filter(isAccountBreakdownRow) ?? [],
     [query.data],
   )
   const summary = useMemo(() => summarizeDashboardMetrics(totals), [totals])
+  const openCampaigns = (row: AnalyticsOverviewRow) =>
+    navigate({
+      pathname: appRoutes.campaigns,
+      search: accountCampaignsSearch(location.search, row.google_ads_account_id),
+    })
   const columns = useMemo<TableColumnsType<AnalyticsOverviewRow>>(
     () => [
       {
@@ -212,6 +222,15 @@ function AccountComparisonTable({
       sortDirections={['descend', 'ascend']}
       showSorterTooltip={{ target: 'sorter-icon' }}
       locale={{ emptyText: <Empty description="За выбранный период данных нет" /> }}
+      onRow={(row) => ({
+        className: styles.clickableRow,
+        role: 'link',
+        tabIndex: 0,
+        onClick: () => openCampaigns(row),
+        onKeyDown: (event) => {
+          if (event.key === 'Enter') openCampaigns(row)
+        },
+      })}
       summary={() =>
         rows.length ? (
           <Table.Summary.Row>
@@ -441,7 +460,7 @@ export function DashboardInsights({ query, accounts, totals }: DashboardInsights
         <div className={styles.sectionHeader}>
           <div>
             <h2 id="account-comparison-title">Сравнение аккаунтов</h2>
-            <p>Сортировка выполняется на сервере для выбранного периода.</p>
+            <p>Клик по строке открывает кампании аккаунта за тот же период.</p>
           </div>
         </div>
         <AccountComparisonTable

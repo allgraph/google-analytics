@@ -17,6 +17,8 @@ import type {
   AnalyticsOverview,
   AnalyticsOverviewDto,
   AnalyticsOverviewQuery,
+  AuditLogEntry,
+  AuditLogsQuery,
   DataEnvelope,
   EntityId,
   GoogleAdsAccount,
@@ -184,6 +186,19 @@ export function useAnalyticsBreakdownQueries(
       ...options,
     })),
   }) as UseQueryResult<DataEnvelope<AnalyticsBreakdown>, ApiError>[]
+}
+
+/** Журнал аудита. Период backend принимает только в RFC3339, поэтому здесь он не передаётся. */
+export function useAuditLogsQuery(
+  params: AuditLogsQuery = {},
+): UseQueryResult<ListEnvelope<AuditLogEntry>, ApiError> {
+  return useQuery({
+    queryKey: queryKeys.list(serverEntities.auditLogs, params, normalizedPage(params)),
+    queryFn: ({ signal }) =>
+      apiRequest<ListEnvelope<AuditLogEntry>>(withApiQuery(apiRoutes.auth.auditLogs, params), {
+        signal,
+      }),
+  })
 }
 
 export function useGoogleAdsSyncJobsQuery(

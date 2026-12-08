@@ -33,11 +33,28 @@ export interface CurrentUser {
   expires_at: IsoDateTime
 }
 
+/** Запись журнала аудита (`/auth/audit-logs`). */
+export interface AuditLogEntry {
+  id: EntityId
+  tenant_id: EntityId
+  actor_user_id: EntityId | null
+  /** Код действия, например `auth.login` или `http.post`. */
+  action: string
+  resource_type: string | null
+  resource_id: string | null
+  ip_address: string | null
+  user_agent: string | null
+  metadata: Record<string, unknown> | null
+  occurred_at: IsoDateTime
+}
+
 export type GoogleAdsAccountStatus = 'active' | 'inactive'
 export type GoogleAdsConnectionStatus = 'connected' | 'disconnected' | 'error'
 export type GoogleAdsSyncStatus = 'success' | 'running' | 'failed' | 'stale'
 export type GoogleAdsEntityStatus = 'enabled' | 'paused' | 'removed'
 export type GoogleAdsMatchType = 'broad' | 'phrase' | 'exact'
+/** Статус поисковой фразы в Google Ads: не добавлена, добавлена как ключ, исключена. */
+export type GoogleAdsSearchTermStatus = 'none' | 'added' | 'excluded'
 
 export interface GoogleAdsAccount {
   data_source: DataSource
@@ -135,6 +152,7 @@ export interface GoogleAdsEntity extends GoogleAdsEntityIdentity {
   type?: string | null
   match_type?: GoogleAdsMatchType | null
   privacy_restricted?: boolean
+  search_term_status?: GoogleAdsSearchTermStatus | null
   metrics: AdvertisingMetrics
 }
 
@@ -168,6 +186,7 @@ export interface GoogleAdsSearchTerm extends GoogleAdsEntity {
   keyword_id: string
   match_type: GoogleAdsMatchType | null
   privacy_restricted: boolean
+  search_term_status: GoogleAdsSearchTermStatus | null
 }
 
 export interface GoogleAdsDimension {

@@ -12,6 +12,7 @@ export const queryKeys = {
 
 export const serverEntities = {
   currentUser: 'current-user',
+  auditLogs: 'audit-logs',
   adsAccounts: 'ads-accounts',
   googleAdsConnections: 'google-ads-connections',
   analyticsOverview: 'analytics-overview',

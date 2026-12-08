@@ -73,6 +73,10 @@ export interface GoogleAdsSyncHistoryQuery extends Partial<PageParams> {
   status?: string
 }
 
+export interface AuditLogsQuery extends Partial<PageParams> {
+  action?: string
+}
+
 export interface GoogleAdsSyncRequest {
   through?: IsoDateTime
 }

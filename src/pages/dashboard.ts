@@ -187,3 +187,14 @@ export function formatDashboardDay(value: string): string {
   const [year, month, day] = value.split('-')
   return year && month && day ? `${day}.${month}.${year}` : value
 }
+
+/**
+ * Адрес раздела Campaigns для одного аккаунта: период и остальные параметры экрана сохраняются,
+ * выбор аккаунтов заменяется на строку, по которой кликнули.
+ */
+export function accountCampaignsSearch(currentSearch: string, accountId: string): string {
+  const params = new URLSearchParams(currentSearch)
+  ;['ads_account_id', 'page', 'sort', 'order'].forEach((key) => params.delete(key))
+  params.set('ads_account_ids', accountId)
+  return `?${params.toString()}`
+}

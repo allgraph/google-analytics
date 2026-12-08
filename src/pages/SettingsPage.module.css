@@ -1,0 +1,85 @@
+.subtitle {
+  margin: 4px 0 0;
+  color: var(--color-secondary);
+  font-size: 13px;
+}
+
+.panel.panel {
+  margin-top: 20px;
+  border-radius: 12px;
+}
+
+.panel :global(.ant-card-body) {
+  padding: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.toolbar h2 {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.toolbar p {
+  margin: 3px 0 0;
+  color: var(--color-secondary);
+  font-size: 12px;
+}
+
+.actionSelect {
+  width: 240px;
+}
+
+.parameters {
+  margin: 0;
+  padding: 4px 8px;
+  list-style: none;
+}
+
+.parameters li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+}
+
+.parameters li:last-child {
+  border-bottom: 0;
+}
+
+.parameterDescription {
+  color: var(--color-secondary);
+  font-size: 12px;
+}
+
+.pendingWrapper {
+  padding: 0 16px 16px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.action {
+  display: flex;
+  flex-direction: column;
+}
+
+.actionCode {
+  color: var(--color-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}

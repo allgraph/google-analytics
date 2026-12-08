@@ -289,9 +289,13 @@ describe('advertising metric adapters', () => {
     ).toMatchObject({
       name: 'buy shoes',
       status: null,
+      search_term_status: 'none',
       match_type: 'exact',
       privacy_restricted: false,
     })
+    expect(
+      breakdown('search_term', [{ ...row('buy shoes', 'buy shoes'), status: 'EXCLUDED' }])[0],
+    ).toMatchObject({ search_term_status: 'excluded' })
     expect(
       breakdown('device', [{ ...row('MOBILE', 'MOBILE'), ...attributes, device: 'MOBILE' }])[0],
     ).toMatchObject({ google_ads_account_id: 'acc-1', device: 'MOBILE' })

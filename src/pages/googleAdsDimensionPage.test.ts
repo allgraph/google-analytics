@@ -4,6 +4,7 @@ import type { GoogleAdsGeoRow } from '../api/types'
 import type { UrlFiltersApi } from '../lib/useUrlFilters'
 import {
   columnsInPreferenceOrder,
+  deviceClickShare,
   dimensionQueryFromUrl,
   dimensionReferenceQueryFromUrl,
   dimensionRowKey,
@@ -106,6 +107,12 @@ describe('Google Ads dimension query state', () => {
     } as GoogleAdsGeoRow
 
     expect(dimensionRowKey(row)).toBe('account-1|geo|DE|||')
+  })
+
+  it('считает долю кликов устройства и не делит на ноль', () => {
+    expect(deviceClickShare(25, 100)).toBe(25)
+    expect(deviceClickShare(0, 100)).toBe(0)
+    expect(deviceClickShare(0, 0)).toBeNull()
   })
 
   it('applies saved visibility and order to table columns', () => {

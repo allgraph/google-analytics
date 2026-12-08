@@ -5,6 +5,7 @@ import type {
   AnalyticsBreakdownDto,
   AnalyticsOverviewDto,
   AnalyticsRowDto,
+  AuditLogEntry,
   BreakdownGroup,
 } from '../src/api/types/index.js'
 import {
@@ -605,6 +606,37 @@ function breakdown(url: URL, db: MockDatabase): MockResponse {
   }
 }
 
+/** Журнал аудита в формате backend: список без `total`, с фильтром по действию. */
+function auditLogs(url: URL, db: MockDatabase): MockResponse {
+  const actions = ['auth.login', 'auth.refresh', 'http.post', 'auth.refresh', 'auth.logout']
+  const now = Date.now()
+  const entries: AuditLogEntry[] = Array.from({ length: 40 }, (_, index) => {
+    const action = actions[index % actions.length]
+    const isHttp = action === 'http.post'
+    return {
+      id: `00000000-0000-4900-8000-${String(index + 1).padStart(12, '0')}`,
+      tenant_id: db.tenantId,
+      actor_user_id: db.userId,
+      action,
+      resource_type: isHttp ? 'http_route' : 'auth_user',
+      resource_id: isHttp ? 'google-ads-sync' : db.userId,
+      ip_address: '127.0.0.1',
+      user_agent: 'LOCAL MOCK',
+      metadata: isHttp
+        ? { method: 'POST', path: '/api/v1/google-ads/accounts/sync', status: 202 }
+        : null,
+      occurred_at: new Date(now - index * 1_800_000).toISOString(),
+    }
+  })
+  const action = url.searchParams.get('action')
+  const filtered = action ? entries.filter((entry) => entry.action === action) : entries
+  const limit = Math.max(1, Number(url.searchParams.get('limit') ?? 100))
+  const offset = Math.max(0, Number(url.searchParams.get('offset') ?? 0))
+  return {
+    body: { data: filtered.slice(offset, offset + limit), pagination: { limit, offset } },
+  }
+}
+
 async function exportResponse(url: URL, db: MockDatabase): Promise<MockResponse> {
   const format = url.searchParams.get('format') ?? 'csv'
   const exportUrl = new URL(url)
@@ -888,6 +920,7 @@ export function createMockHandler(scenario: MockScenario, anchor = new Date()) {
 
     if (req.headers.authorization !== `Bearer ${ACCESS_TOKEN}`)
       return jsonError(401, 'AUTHENTICATION_REQUIRED', 'authentication required')
+    if (path === '/auth/audit-logs') return auditLogs(url, db)
     if (path === '/auth/me')
       return {
         body: {

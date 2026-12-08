@@ -8,10 +8,14 @@ import type {
 import { periodQueryParams, type PeriodPreset } from '../lib/period'
 
 export const dashboardPeriodPresets = [
+  'today',
+  'yesterday',
   'last7',
+  'last14',
   'last30',
   'this_month',
   'previous_month',
+  'this_year',
   'custom',
 ] as const satisfies readonly PeriodPreset[]
 

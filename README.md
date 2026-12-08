@@ -1,6 +1,21 @@
-# Google Analytics / Callgraph frontend
+# Callgraph frontend
 
-Фронтенд системы сквозной аналитики рекламы, звонков, заявок и прибыли.
+Фронтенд системы централизованной аналитики Google Ads: несколько независимых рекламных аккаунтов
+подключаются по OAuth, а их статистика сводится в одном интерфейсе.
+
+## Разделы
+
+| Раздел                      | Что показывает                                              |
+| --------------------------- | ----------------------------------------------------------- |
+| Dashboard                   | итоговые показатели, сравнение аккаунтов и графики по дням  |
+| Google Ads Accounts         | подключение аккаунтов, OAuth, статус и ручная синхронизация |
+| Campaigns → Ad Groups → Ads | рекламная иерархия с переходами по строкам                  |
+| Keywords, Search Terms      | ключевые слова и поисковые запросы                          |
+| Geography, Devices          | разрезы по географии и устройствам                          |
+| Sync / System Status        | история синхронизаций и ошибки                              |
+| Settings                    | раздел зарезервирован, содержимого пока нет                 |
+
+Период, выбранные аккаунты и фильтры хранятся в адресе страницы, поэтому ссылка воспроизводит экран.
 
 ## Стек
 
@@ -14,7 +29,7 @@
 
 ```bash
 npm install
-npm run dev
+npm run dev # то же, что npm run dev:mock
 ```
 
 Локальные режимы запуска разделены и никогда не смешиваются:
@@ -57,9 +72,11 @@ src/
 
 ## API-контракт
 
-Фактически реализованный бэкендом API находится в [`docs/openapi-backend.yaml`](docs/openapi-backend.yaml). Маршруты и параметры Google Ads сверяются с ним, а известные response-поля типизированы вручную в `src/api/types`, поскольку production Swagger пока использует generic `additionalProperties`.
+Маршруты и параметры API берутся из [`docs/openapi-backend.yaml`](docs/openapi-backend.yaml). Поля ответов аналитики спецификация не описывает, поэтому они типизированы вручную в `src/api/types` по фактическим ответам backend; формат и дата сверки записаны в [`docs/api-integration-delta.md`](docs/api-integration-delta.md).
 
-Правила нормализации денег, nullable-метрик, пагинации и фильтров описаны в [`src/api/README.md`](src/api/README.md). Исторический контракт первой очереди сохранён в [`docs/openapi.yaml`](docs/openapi.yaml), а расхождения и принятые адаптации — в [`docs/api-integration-delta.md`](docs/api-integration-delta.md).
+Правила нормализации денег, nullable-метрик, пагинации и фильтров описаны в [`src/api/README.md`](src/api/README.md).
+
+[`docs/openapi.yaml`](docs/openapi.yaml) и [`docs/api-contract.md`](docs/api-contract.md) — исторический контракт прежнего продукта (звонки, заявки, финансы). Для текущего этапа Google Ads он не действует.
 
 ## Git workflow
 
@@ -100,7 +117,7 @@ git push -u origin develop
 ```bash
 git switch develop
 git pull origin develop
-git switch -c feature/GA-123-calls-table
+git switch -c feature/GA-123-campaigns-table
 ```
 
 Используйте следующие форматы имён:
@@ -120,7 +137,7 @@ hotfix/GA-123-short-name   срочное исправление в production
 Например:
 
 ```bash
-git commit -m "Добавил таблицу звонков"
+git commit -m "Добавил таблицу кампаний"
 git commit -m "Исправил сохранение фильтров в URL"
 git commit -m "Настроил production-окружение"
 git commit -m "Обновил описание Git workflow"
@@ -142,8 +159,8 @@ git status
 
 ```bash
 git add .
-git commit -m "feat: add calls table"
-git push -u origin feature/GA-123-calls-table
+git commit -m "feat: add campaigns table"
+git push -u origin feature/GA-123-campaigns-table
 ```
 
 В Pull Request кратко укажите, что изменено, как это проверить и номер задачи Jira. После проверки и merge в `develop` рабочую ветку можно удалить.

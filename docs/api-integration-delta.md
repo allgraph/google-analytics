@@ -28,36 +28,36 @@ frontend hooks преобразуют деньги в `Money`, сохраняю�
 не объединяют итоги разных валют. Mock-типы импортируют этот же контракт только как TypeScript
 types, поэтому расхождение обязательных полей обнаруживается сборкой.
 
-## Фактический формат аналитики backend (сверено с dev 07.12.2026)
+## Фактический формат аналитики backend (сверено с dev 08.12.2026)
 
 `/analytics/overview` и `/analytics/breakdown` на `dev.adcalltrack.de` отвечают не так, как описывал
 раздел выше, поэтому wire DTO в `src/api/types/domains.ts` и адаптеры в `src/api/adapters.ts`
 приведены к фактическому ответу:
 
-- строка — `{ key, label, currency_code, metrics }`; frontend-строка собирается из `key`/`label`
-  по `group_by` (`normalizeAnalyticsBreakdown`);
+- строка — `{ key, label, currency_code, metrics }` плюс атрибуты сущности, применимые к разрезу:
+  `ads_account_id`, `status`, `type`, `match_type`, `campaign_id`, `ad_group_id`, `ad_id`,
+  `keyword_id`, `headline`, `device`, `country`, `region`, `city`, `geo_id`;
+- `status` и `match_type` приходят в верхнем регистре (`ENABLED`, `PHRASE`), адаптер приводит их к
+  frontend-значениям; статус поисковой фразы (`NONE`, `ADDED`, `EXCLUDED`) статусом сущности не
+  считается;
 - метрики: `google_ads_spend_minor`, `impressions`, `ad_clicks`, `google_conversions`,
-  `google_conversion_value_minor`, `google_ads_roas`, `average_cpc_minor`, `ctr_percent` (проценты),
-  `google_ads_cpa_minor`; отсутствующее поле становится `null`, исключений адаптер не бросает;
-- `overview` отдаёт по одной строке `all` на валюту, из них строятся итоги;
-- `pagination`, `data_source` и `totals` в ответах нет.
+  `conversion_rate` (доля), `google_conversion_value_minor`, `google_ads_roas`, `average_cpc_minor`,
+  `ctr_percent` (проценты), `google_ads_cpa_minor`; отсутствующее поле становится `null`,
+  исключений адаптер не бросает;
+- `overview` отдаёт строки по аккаунтам и `totals` — итоги по валютам в виде таких же строк с
+  `key: "all"`;
+- `breakdown` отдаёт `pagination { limit, offset, total }` и `data_source` (`all` для смешанной
+  выборки);
+- `sort`/`order`, фильтры `status`, `match_type`, `country`, `region`, `city`, `geo_id` и разрезы
+  `region`, `geography` работают;
+- `keyword_id` и текст поисковой фразы повторяются в разных группах, поэтому ключ строки таблицы
+  составной (аккаунт, кампания, группа, `key`).
 
 Локальный mock сериализует ответы в этот же формат (`wireOverview`, `wireBreakdown` в
-`dev-mocks/server.ts`).
+`dev-mocks/server.ts`). Заглушек аналитики в `src/lib/pendingRegistry.ts` нет.
 
-Что backend пока не обеспечивает — на экранах стоят заглушки из `src/lib/pendingRegistry.ts`
-(список виден на `/debug/pending`):
-
-| Ключ заглушки | Что не работает на backend |
-|---|---|
-| `analytics.geography`, `analytics.geo-filters` | `group_by=geography` и `region` → 400; фильтров `region`, `geo_id` нет |
-| `analytics.hierarchy-cpc-cpa` | в разрезах `ad_group`, `ad` нет `average_cpc_minor`, `google_ads_cpa_minor` |
-| `analytics.device-cpa` | в разрезе `device` нет `google_ads_cpa_minor` |
-| `analytics.row-attributes` | в строке нет аккаунта, статуса, типа, `match_type`, родительских ID |
-| `analytics.status-filters` | `status` возвращает пустой список, `match_type` игнорируется |
-| `analytics.sorting` | `sort` и `order` игнорируются |
-
-Когда backend закрывает пункт, запись удаляется из реестра и снимается обёртка в месте использования.
+Открытые вопросы к backend: `openapi.yaml` не описывает этот формат; `google_conversion_value_minor`
+и `google_ads_roas` на dev равны нулю.
 
 ## Замечания к присланному файлу
 

@@ -109,6 +109,7 @@ function wireMetrics(metrics: MockMetrics): AdvertisingMetricsDto {
     impressions: metrics.impressions,
     ad_clicks: metrics.clicks,
     google_conversions: metrics.conversions,
+    conversion_rate: metrics.conversion_rate ?? 0,
     google_conversion_value_minor: metrics.conversion_value_minor,
     google_ads_roas: metrics.roas ?? 0,
     average_cpc_minor: metrics.average_cpc_minor ?? 0,
@@ -117,64 +118,80 @@ function wireMetrics(metrics: MockMetrics): AdvertisingMetricsDto {
   }
 }
 
-const UNATTRIBUTED = { key: 'unattributed', label: 'Unattributed / not safely assigned' }
+/**
+ * Сериализует внутреннюю строку мока в формат backend: `key`, `label`, `currency_code`, `metrics`
+ * и атрибуты сущности, применимые к разрезу.
+ */
+function wireRow(groupBy: string, item: unknown): AnalyticsRowDto {
+  const row = item as Record<string, unknown> & { metrics: MockRowMetrics }
+  const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
+  const upper = (value: unknown) => text(value)?.toUpperCase()
+  const base = {
+    ads_account_id: text(row.google_ads_account_id),
+    currency_code: String(row.currency_code ?? row.metrics.currency_code),
+    metrics: wireMetrics(row.metrics),
+  }
+  const entity = {
+    ...base,
+    status: upper(row.status) ?? 'ENABLED',
+    campaign_id: text(row.campaign_id),
+    ad_group_id: text(row.ad_group_id),
+  }
+  const named = (key: string) => ({ key, label: text(row.name) ?? key })
 
-function wireIdentity(
-  groupBy: string,
-  row: Record<string, unknown>,
-): { key: string; label: string } {
-  const text = (value: unknown) => (typeof value === 'string' && value ? value : null)
-  const named = (key: string | null) => (key ? { key, label: text(row.name) ?? key } : UNATTRIBUTED)
   switch (groupBy) {
     case 'account': {
       const key = String(row.google_ads_account_id)
-      return { key, label: text(row.account_name) ?? key }
+      return { ...base, key, label: text(row.account_name) ?? key, status: 'ENABLED' }
     }
     case 'day':
-      return { key: String(row.date), label: String(row.date) }
+      return { ...base, key: String(row.date), label: String(row.date) }
     case 'campaign':
-      return named(text(row.campaign_id))
+      return { ...entity, ...named(String(row.campaign_id)), type: upper(row.type) }
     case 'ad_group':
-      return named(text(row.ad_group_id))
+      return { ...entity, ...named(String(row.ad_group_id)) }
     case 'ad': {
-      const key = text(row.ad_id)
-      return key ? { key, label: key } : UNATTRIBUTED
+      const key = String(row.ad_id)
+      return {
+        ...entity,
+        key,
+        label: key,
+        ad_id: key,
+        type: upper(row.type),
+        headline: text(row.name),
+      }
     }
     case 'keyword':
-      return named(text(row.keyword_id))
+      return {
+        ...entity,
+        ...named(String(row.keyword_id)),
+        keyword_id: text(row.keyword_id),
+        match_type: upper(row.match_type),
+      }
     case 'search_term':
-      return named(text(row.id))
+      return {
+        ...entity,
+        ...named(text(row.name) ?? String(row.id)),
+        status: 'NONE',
+        match_type: upper(row.match_type),
+      }
+    case 'device': {
+      const key = String(row.device)
+      return { ...base, key, label: key, device: key }
+    }
     default: {
-      const key = text(row[groupBy])
-      return key ? { key, label: key } : UNATTRIBUTED
+      // country, region, city, geography
+      const geo = {
+        country: text(row.country),
+        region: text(row.region),
+        city: text(row.city),
+        geo_id: text(row.geo_id),
+      }
+      const key =
+        (groupBy === 'geography' ? geo.geo_id : text(row[groupBy])) ?? geo.country ?? 'unknown'
+      return { ...base, ...geo, key, label: geo.city ?? geo.region ?? key, device: 'UNKNOWN' }
     }
   }
-}
-
-/**
- * Сериализует внутренние строки мока в формат backend: `key`, `label`, `currency_code`, `metrics`.
- * Строки с одинаковым ключом и валютой складываются, как это делает backend.
- */
-function wireRows(groupBy: string, rows: readonly unknown[]): AnalyticsRowDto[] {
-  const groups = new Map<string, { row: AnalyticsRowDto; metrics: MockMetrics[] }>()
-  for (const item of rows) {
-    const source = item as Record<string, unknown> & { metrics: MockRowMetrics }
-    const currency = String(source.currency_code ?? source.metrics.currency_code)
-    const identity = wireIdentity(groupBy, source)
-    const id = `${identity.key}|${currency}`
-    const group = groups.get(id)
-    if (group) group.metrics.push(source.metrics)
-    else {
-      groups.set(id, {
-        row: { ...identity, currency_code: currency },
-        metrics: [source.metrics],
-      })
-    }
-  }
-  return [...groups.values()].map(({ row, metrics }) => ({
-    ...row,
-    metrics: wireMetrics(metrics.length === 1 ? metrics[0] : sumMetrics(metrics)),
-  }))
 }
 
 function listResponse<T>(items: T[], url: URL): MockResponse {
@@ -460,17 +477,24 @@ function overview(url: URL, db: MockDatabase): MockResponse {
   return { body: { data: { from, to, data_source: 'demo', rows, totals } } }
 }
 
-/** `/analytics/overview` в формате backend: по одной строке `all` на валюту, без `totals`. */
+/** `/analytics/overview` в формате backend: строки по аккаунтам и итоги `all` по валютам. */
 function wireOverview(url: URL, db: MockDatabase): MockResponse {
-  const { from, to, totals } = (
+  const { from, to, rows, totals } = (
     overview(url, db).body as {
-      data: { from: string; to: string; totals: Array<MockMetrics & { currency_code: string }> }
+      data: {
+        from: string
+        to: string
+        rows: MockAccountRow[]
+        totals: Array<MockMetrics & { currency_code: string }>
+      }
     }
   ).data
   const data: AnalyticsOverviewDto = {
     from,
     to,
-    rows: totals.map((total) => ({
+    data_source: 'demo',
+    rows: rows.map((row) => wireRow('account', row)),
+    totals: totals.map((total) => ({
       key: 'all',
       label: 'All',
       currency_code: total.currency_code,
@@ -480,25 +504,26 @@ function wireOverview(url: URL, db: MockDatabase): MockResponse {
   return { body: { data } }
 }
 
-/** `/analytics/breakdown` в формате backend; `region` и `geography` backend отклоняет. */
+/** `/analytics/breakdown` в формате backend. */
 function wireBreakdown(url: URL, db: MockDatabase): MockResponse {
   const groupBy = url.searchParams.get('group_by') ?? 'account'
-  if (groupBy === 'region' || groupBy === 'geography') {
-    return jsonError(400, 'INVALID_ANALYTICS_FILTER', 'invalid analytics filter')
-  }
-  const limit = Math.max(1, Number(url.searchParams.get('limit') ?? 100))
-  const offset = Math.max(0, Number(url.searchParams.get('offset') ?? 0))
-  const allUrl = new URL(url)
-  allUrl.searchParams.set('limit', '100000')
-  allUrl.searchParams.set('offset', '0')
   const internal = (
-    breakdown(allUrl, db).body as { data: { from: string; to: string; rows: unknown[] } }
+    breakdown(url, db).body as {
+      data: {
+        from: string
+        to: string
+        rows: unknown[]
+        pagination: { limit: number; offset: number; total: number }
+      }
+    }
   ).data
   const data: AnalyticsBreakdownDto = {
     from: internal.from,
     to: internal.to,
     group_by: groupBy as BreakdownGroup,
-    rows: wireRows(groupBy, internal.rows).slice(offset, offset + limit),
+    data_source: 'demo',
+    rows: internal.rows.map((row) => wireRow(groupBy, row)),
+    pagination: internal.pagination,
   }
   return { body: { data } }
 }

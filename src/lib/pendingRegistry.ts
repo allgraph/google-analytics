@@ -15,57 +15,7 @@ export interface PendingEntry {
   note?: string
 }
 
-const registry: Record<string, PendingEntry> = {
-  'analytics.geography': {
-    screen: 'Geography',
-    element: 'Разрез по географии',
-    variant: 'block',
-    issue: 'backend',
-    note: 'group_by=geography и group_by=region возвращают 400 INVALID_ANALYTICS_FILTER',
-  },
-  'analytics.geo-filters': {
-    screen: 'Geography, Campaigns, Ad Groups, Ads, Keywords, Search Terms',
-    element: 'Фильтры по стране, региону, городу и Geo ID',
-    variant: 'filter',
-    issue: 'backend',
-    note: 'нет разреза geography для списка значений; фильтров region и geo_id нет в API',
-  },
-  'analytics.hierarchy-cpc-cpa': {
-    screen: 'Ad Groups, Ads',
-    element: 'CPC и CPA',
-    variant: 'column',
-    issue: 'backend',
-    note: 'в разрезах ad_group и ad нет average_cpc_minor и google_ads_cpa_minor',
-  },
-  'analytics.device-cpa': {
-    screen: 'Devices',
-    element: 'CPA',
-    variant: 'column',
-    issue: 'backend',
-    note: 'в разрезе device нет google_ads_cpa_minor',
-  },
-  'analytics.row-attributes': {
-    screen: 'Campaigns, Ad Groups, Ads, Keywords, Search Terms, Devices',
-    element: 'Аккаунт, статус, тип и родительские сущности строки',
-    variant: 'column',
-    issue: 'backend',
-    note: 'строка разреза содержит только key, label, currency_code и metrics',
-  },
-  'analytics.status-filters': {
-    screen: 'Campaigns, Ad Groups, Ads, Keywords, Search Terms',
-    element: 'Фильтры «Статус» и «Соответствие»',
-    variant: 'filter',
-    issue: 'backend',
-    note: 'status возвращает пустой список, match_type игнорируется',
-  },
-  'analytics.sorting': {
-    screen: 'Dashboard, Campaigns, Ad Groups, Ads, Keywords, Search Terms, Devices',
-    element: 'Сортировка таблиц',
-    variant: 'action',
-    issue: 'backend',
-    note: 'параметры sort и order игнорируются',
-  },
-}
+const registry: Record<string, PendingEntry> = {}
 
 export type PendingId = string
 

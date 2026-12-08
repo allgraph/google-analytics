@@ -4,7 +4,15 @@
  */
 
 export type PeriodPreset =
-  'today' | 'yesterday' | 'last7' | 'last30' | 'this_month' | 'previous_month' | 'custom'
+  | 'today'
+  | 'yesterday'
+  | 'last7'
+  | 'last14'
+  | 'last30'
+  | 'this_month'
+  | 'previous_month'
+  | 'this_year'
+  | 'custom'
 
 export interface PeriodRange {
   date_from: string
@@ -15,9 +23,11 @@ export const periodLabels: Record<PeriodPreset, string> = {
   today: 'Сегодня',
   yesterday: 'Вчера',
   last7: '7 дней',
+  last14: '14 дней',
   last30: '30 дней',
   this_month: 'Этот месяц',
   previous_month: 'Прошлый месяц',
+  this_year: 'Этот год',
   custom: 'Произвольный',
 }
 
@@ -63,6 +73,11 @@ export function resolvePeriod(preset: PeriodPreset, now = new Date()): PeriodRan
         date_from: isoDay(shiftDays(now, -6)),
         date_to: isoDay(now),
       }
+    case 'last14':
+      return {
+        date_from: isoDay(shiftDays(now, -13)),
+        date_to: isoDay(now),
+      }
     case 'last30':
       return {
         date_from: isoDay(shiftDays(now, -29)),
@@ -76,6 +91,10 @@ export function resolvePeriod(preset: PeriodPreset, now = new Date()): PeriodRan
       const first = new Date(now.getFullYear(), now.getMonth() - 1, 1)
       const last = new Date(now.getFullYear(), now.getMonth(), 0)
       return { date_from: isoDay(first), date_to: isoDay(last) }
+    }
+    case 'this_year': {
+      const first = new Date(now.getFullYear(), 0, 1)
+      return { date_from: isoDay(first), date_to: isoDay(now) }
     }
     case 'custom':
       return null

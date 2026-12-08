@@ -1,12 +1,15 @@
 # Google Ads API layer
 
 `docs/openapi-backend.yaml` is the source of truth for production paths, methods and request
-parameters. Its response envelopes are still declared with `additionalProperties`, so the known
-Google Ads response fields are maintained as explicit TypeScript wire DTOs in `types/domains.ts`.
-Those DTOs are shared with the local mock server to make contract drift a compile-time error.
+parameters. It does not describe the analytics response fields, so they are maintained as explicit
+TypeScript wire DTOs in `types/domains.ts`, written from the actual backend responses (see
+`docs/api-integration-delta.md`). The local mock server serializes its answers into the same DTOs.
 
 ## Boundaries
 
+- Analytics rows arrive as `{ key, label, currency_code, metrics }` plus entity attributes. The
+  adapters translate backend metric names and build the frontend row for each `group_by`; a missing
+  field becomes `null` and never throws.
 - Backend money is an integer in minor units. Advertising hooks normalize it to `Money`; UI code
   never receives `*_minor` fields.
 - Ratio metrics whose denominator is zero remain `null`. They must not be displayed as zero.
@@ -17,7 +20,7 @@ Those DTOs are shared with the local mock server to make contract drift a compil
   the backend.
 
 Use the domain hooks (`useAdsAccountsQuery`, `useAnalyticsOverviewQuery`,
-`useAnalyticsBreakdownQuery`, `useGoogleAdsEntitiesQuery` and sync-history hooks) instead of
+`useAnalyticsBreakdownQuery`, `useAnalyticsBreakdownListQuery` and sync-history hooks) instead of
 constructing Google Ads URLs in pages. Account, OAuth, synchronization and export writes are
 exposed through the mutations in `mutations.ts`.
 

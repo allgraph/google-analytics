@@ -40,6 +40,17 @@ describe('dashboardOverviewQuery', () => {
     })
   })
 
+  it('строит диапазон для «Вчера» и «Этого года»', () => {
+    expect(dashboardOverviewQuery('yesterday', { from: '', to: '' }, undefined, now)).toEqual({
+      from: '2026-09-15',
+      to: '2026-09-15',
+    })
+    expect(dashboardOverviewQuery('this_year', { from: '', to: '' }, undefined, now)).toEqual({
+      from: '2026-01-01',
+      to: '2026-09-16',
+    })
+  })
+
   it('не добавляет account ids для выбора всех аккаунтов', () => {
     expect(
       dashboardOverviewQuery('last30', { from: '', to: '' }, undefined, now),

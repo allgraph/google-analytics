@@ -12,8 +12,8 @@ function day(range: { date_from: string; date_to: string }) {
 }
 
 describe('resolvePeriod', () => {
-  it('семь общих пресетов периода', () => {
-    expect(Object.keys(periodLabels)).toHaveLength(7)
+  it('девять общих пресетов периода', () => {
+    expect(Object.keys(periodLabels)).toHaveLength(9)
   })
 
   it('«Сегодня» — одни сутки', () => {
@@ -37,6 +37,12 @@ describe('resolvePeriod', () => {
     expect(day(range).to).toBe(NOW.toDateString())
   })
 
+  it('«14 дней» отсчитывает 13 дней назад и включает сегодня', () => {
+    const range = resolvePeriod('last14', NOW)!
+    expect(day(range).from).toBe(new Date(2026, 7, 21).toDateString())
+    expect(day(range).to).toBe(NOW.toDateString())
+  })
+
   it('«30 дней» отсчитывает 29 дней назад', () => {
     expect(day(resolvePeriod('last30', NOW)!).from).toBe(new Date(2026, 7, 5).toDateString())
   })
@@ -49,6 +55,14 @@ describe('resolvePeriod', () => {
     expect(day(resolvePeriod('previous_month', NOW)!)).toEqual({
       from: new Date(2026, 7, 1).toDateString(),
       to: new Date(2026, 7, 31).toDateString(),
+    })
+  })
+
+  it('«Этот год» начинается с первого января и заканчивается сегодня', () => {
+    const range = resolvePeriod('this_year', NOW)!
+    expect(day(range)).toEqual({
+      from: new Date(2026, 0, 1).toDateString(),
+      to: NOW.toDateString(),
     })
   })
 

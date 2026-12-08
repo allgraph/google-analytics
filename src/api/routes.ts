@@ -10,6 +10,7 @@ export const apiRoutes = {
     logoutAll: '/auth/logout-all',
     setupSecondFactor: '/auth/2fa/setup',
     confirmSecondFactor: '/auth/2fa/confirm',
+    auditLogs: '/auth/audit-logs',
   },
   currentUser: '/auth/me',
   adsAccounts: {

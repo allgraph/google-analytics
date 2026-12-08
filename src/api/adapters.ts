@@ -14,6 +14,7 @@ import type {
   DataSource,
   GoogleAdsEntityStatus,
   GoogleAdsMatchType,
+  GoogleAdsSearchTermStatus,
   ErrorBody,
   ErrorEnvelope,
   ListEnvelope,
@@ -256,6 +257,11 @@ function matchType(value: unknown): GoogleAdsMatchType | null {
   return match === 'broad' || match === 'phrase' || match === 'exact' ? match : null
 }
 
+function searchTermStatus(value: unknown): GoogleAdsSearchTermStatus | null {
+  const status = text(value)?.toLowerCase()
+  return status === 'none' || status === 'added' || status === 'excluded' ? status : null
+}
+
 /** Собирает строку frontend-модели из строки backend для заданного разреза. */
 function normalizeBreakdownRow(
   row: AnalyticsRowDto,
@@ -320,6 +326,7 @@ function normalizeBreakdownRow(
         keyword_id: text(row.keyword_id) ?? '',
         match_type: matchType(row.match_type),
         privacy_restricted: false,
+        search_term_status: searchTermStatus(row.status),
       }
     case 'device':
       return {

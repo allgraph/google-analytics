@@ -15,7 +15,15 @@ export interface PendingEntry {
   note?: string
 }
 
-const registry: Record<string, PendingEntry> = {}
+const registry: Record<string, PendingEntry> = {
+  'settings.system-parameters': {
+    screen: 'Settings',
+    element: 'Общие параметры системы',
+    variant: 'block',
+    issue: 'backend',
+    note: 'нет API для чтения и сохранения настроек синхронизации, копий и оповещений',
+  },
+}
 
 export type PendingId = string
 

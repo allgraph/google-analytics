@@ -187,3 +187,12 @@
     padding-inline: 10px;
   }
 }
+
+.clickableRow {
+  cursor: pointer;
+}
+
+.clickableRow:hover td,
+.clickableRow:focus-visible td {
+  background: var(--color-primaryBackground) !important;
+}

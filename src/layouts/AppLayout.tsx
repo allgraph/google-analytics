@@ -1,5 +1,5 @@
-import { App as AntdApp, Avatar, Button, Dropdown, Layout, Tooltip } from 'antd'
-import { Bell, LogOut, Menu, ShieldOff, UserRoundCog } from 'lucide-react'
+import { App as AntdApp, Avatar, Button, Dropdown, Layout } from 'antd'
+import { LogOut, Menu, ShieldOff } from 'lucide-react'
 import { useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { Sidebar } from '../components/Sidebar'
@@ -42,17 +42,6 @@ export function AppLayout() {
           />
           <span className={styles.account}>Тенант: {tenantLabel}</span>
           <div className={styles.actions}>
-            <Tooltip title="Переключение роли будет доступно после C27">
-              <Button className={styles.rolePreview} disabled icon={<UserRoundCog size={16} />}>
-                Просмотр от лица
-              </Button>
-            </Tooltip>
-            <Button
-              aria-label="Уведомления"
-              className={styles.iconButton}
-              icon={<Bell size={18} />}
-              type="text"
-            />
             <Dropdown
               placement="bottomRight"
               trigger={['click']}

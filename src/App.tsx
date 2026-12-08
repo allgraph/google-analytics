@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { firstAccessiblePath, type Section } from './auth/accessPolicy'
+import { firstAccessiblePath } from './auth/accessPolicy'
 import {
   AnonymousOnlyRoute,
   CurrentUserRoute,
@@ -21,8 +21,8 @@ const GoogleAdsAccountsPage = lazy(() =>
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then(({ DashboardPage }) => ({ default: DashboardPage })),
 )
-const PlaceholderPage = lazy(() =>
-  import('./pages/PlaceholderPage').then(({ PlaceholderPage }) => ({ default: PlaceholderPage })),
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then(({ SettingsPage }) => ({ default: SettingsPage })),
 )
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then(({ LoginPage }) => ({ default: LoginPage })),
@@ -65,10 +65,6 @@ function AuthorizedIndex() {
   const role = useAppStore((state) => state.currentUser?.role)
   return <Navigate replace to={firstAccessiblePath(role)} />
 }
-
-const placeholderRoutes: ReadonlyArray<{ section: Section; path: string; title: string }> = [
-  { section: 'settings', path: appRoutes.settings, title: 'Settings' },
-]
 
 export default function App() {
   return (
@@ -127,18 +123,16 @@ export default function App() {
                 }
               />
             </Route>
-            {placeholderRoutes.map(({ section, path, title }) => (
-              <Route key={path} element={<SectionRoute section={section} />}>
-                <Route
-                  path={path}
-                  element={
-                    <LazyRoute>
-                      <PlaceholderPage title={title} />
-                    </LazyRoute>
-                  }
-                />
-              </Route>
-            ))}
+            <Route element={<SectionRoute section="settings" />}>
+              <Route
+                path={appRoutes.settings}
+                element={
+                  <LazyRoute>
+                    <SettingsPage />
+                  </LazyRoute>
+                }
+              />
+            </Route>
             <Route element={<SectionRoute section="keywords" />}>
               <Route
                 path={appRoutes.keywords}

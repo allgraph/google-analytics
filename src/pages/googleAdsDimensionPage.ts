@@ -90,3 +90,8 @@ export function columnsInPreferenceOrder<T>(
 export function isDeviceRow(row: GoogleAdsDimension): row is GoogleAdsDeviceRow {
   return typeof row.device === 'string'
 }
+
+/** Доля кликов устройства в процентах; `null`, когда кликов нет вовсе. */
+export function deviceClickShare(clicks: number, totalClicks: number): number | null {
+  return totalClicks > 0 ? (clicks / totalClicks) * 100 : null
+}

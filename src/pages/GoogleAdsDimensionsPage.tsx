@@ -26,6 +26,7 @@ import styles from './GoogleAdsDimensionsPage.module.css'
 import { hierarchyReferenceQueryFromUrl } from './campaignHierarchy'
 import {
   columnsInPreferenceOrder,
+  deviceClickShare,
   dimensionQueryFromUrl,
   dimensionReferenceQueryFromUrl,
   dimensionRowKey,
@@ -61,6 +62,7 @@ const columnLabels: Record<string, string> = {
   spend: 'Расход',
   conversions: 'Конверсии',
   cpa: 'CPA',
+  click_share: 'Доля кликов',
 }
 
 const countryLabels: Record<string, string> = {
@@ -148,6 +150,7 @@ function geographyColumns(
 function deviceColumns(
   filters: TableSortState,
   accountNames: ReadonlyMap<string, string>,
+  totalClicks: number,
 ): TableColumnsType<GoogleAdsDeviceRow> {
   return [
     ...accountColumn<GoogleAdsDeviceRow>(accountNames),
@@ -161,6 +164,13 @@ function deviceColumns(
       render: (value: string) => <strong>{getLabel(devices, value) ?? value}</strong>,
     },
     ...metricColumns<GoogleAdsDeviceRow>(filters),
+    {
+      // Доля считается на frontend по строкам таблицы; backend такой метрики не отдаёт.
+      key: 'click_share',
+      title: columnLabels.click_share,
+      align: 'right',
+      render: (_value, row) => formatPercent(deviceClickShare(row.metrics.clicks, totalClicks)),
+    },
   ]
 }
 
@@ -294,16 +304,20 @@ export function GoogleAdsDimensionsPage({ kind }: { kind: DimensionPageKind }) {
     () => ({ sort: filters.sort, order: filters.order }),
     [filters.sort, filters.order],
   )
+  const totalDeviceClicks = useMemo(
+    () => (tableQuery.data?.data ?? []).reduce((sum, row) => sum + row.metrics.clicks, 0),
+    [tableQuery.data],
+  )
   const allColumns = useMemo<TableColumnsType<GoogleAdsGeoRow | GoogleAdsDeviceRow>>(
     () =>
       kind === 'geography'
         ? (geographyColumns(tableSort, accountNames) as TableColumnsType<
             GoogleAdsGeoRow | GoogleAdsDeviceRow
           >)
-        : (deviceColumns(tableSort, accountNames) as TableColumnsType<
+        : (deviceColumns(tableSort, accountNames, totalDeviceClicks) as TableColumnsType<
             GoogleAdsGeoRow | GoogleAdsDeviceRow
           >),
-    [accountNames, kind, tableSort],
+    [accountNames, kind, tableSort, totalDeviceClicks],
   )
   const columnKeys = useMemo(() => allColumns.map((column) => String(column.key)), [allColumns])
   const preferences = useColumnPreferences(`google-ads.${kind}`, columnKeys)

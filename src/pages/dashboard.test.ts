@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AnalyticsMetricTotal, GoogleAdsDayRow } from '../api/types'
 import {
+  accountCampaignsSearch,
   aggregateDailySeries,
   comparisonDailySeries,
   dashboardOverviewQuery,
@@ -26,6 +27,20 @@ function total(
     ...values,
   }
 }
+
+describe('accountCampaignsSearch', () => {
+  it('сохраняет период и заменяет выбор аккаунтов на строку таблицы', () => {
+    const search = accountCampaignsSearch(
+      '?period=yesterday&ads_account_ids=one,two&page=3&sort=spend&order=asc',
+      'two',
+    )
+    expect(Object.fromEntries(new URLSearchParams(search))).toEqual({
+      period: 'yesterday',
+      ads_account_ids: 'two',
+    })
+    expect(accountCampaignsSearch('', 'one')).toBe('?ads_account_ids=one')
+  })
+})
 
 describe('dashboardOverviewQuery', () => {
   const now = new Date(2026, 8, 16, 12)

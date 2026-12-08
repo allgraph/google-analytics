@@ -51,6 +51,12 @@ const labels = {
 
 const matchLabels = { broad: 'Широкое', phrase: 'Фразовое', exact: 'Точное' } as const
 const statusLabels = { enabled: 'Активно', paused: 'Приостановлено', removed: 'Удалено' } as const
+/** У поисковой фразы свой набор статусов: это её отношение к ключевым словам, а не показ. */
+const searchTermStatusLabels = {
+  none: 'Не добавлена',
+  added: 'Добавлена как ключ',
+  excluded: 'Исключена',
+} as const
 
 type TableSortState = Pick<UrlFiltersApi, 'sort' | 'order'>
 
@@ -197,7 +203,20 @@ function searchTermColumns(
           <ValueCell value={searchTermLabel(row)} />
         ),
     },
-    ...commonColumns<GoogleAdsSearchTerm>(filters, accountNames),
+    ...commonColumns<GoogleAdsSearchTerm>(filters, accountNames).map((column) =>
+      column.key === 'status'
+        ? {
+            ...column,
+            render: (_value: unknown, row: GoogleAdsSearchTerm) => (
+              <ValueCell
+                value={
+                  row.search_term_status ? searchTermStatusLabels[row.search_term_status] : null
+                }
+              />
+            ),
+          }
+        : column,
+    ),
   ]
 }
 
@@ -313,7 +332,9 @@ export function GoogleAdsEntitiesPage({ kind }: { kind: PageKind }) {
         {
           key: 'status',
           label: 'Статус',
-          options: Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
+          options: Object.entries(kind === 'keywords' ? statusLabels : searchTermStatusLabels).map(
+            ([value, label]) => ({ value, label }),
+          ),
         },
         {
           key: 'match_type',

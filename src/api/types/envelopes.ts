@@ -21,6 +21,8 @@ export interface DataEnvelope<T> {
 export interface ListEnvelope<T> {
   data: T[]
   meta: PaginationMeta
+  /** Только для разреза поисковых запросов: часть запросов Google мог скрыть. */
+  search_terms_may_be_omitted?: boolean
 }
 
 export interface ErrorBody {

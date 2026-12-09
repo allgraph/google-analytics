@@ -45,6 +45,9 @@ describe('Google Ads URL state', () => {
       reset: vi.fn(),
     } as UrlFiltersApi
 
+    expect(
+      exportRequestFromUrl(filters, 'device', ['device', 'clicks', 'click_share'], 'csv').columns,
+    ).toEqual(['device', 'clicks'])
     expect(exportRequestFromUrl(filters, 'ad_group', ['name', 'spend'], 'xlsx')).toEqual({
       format: 'xlsx',
       group_by: 'ad_group',

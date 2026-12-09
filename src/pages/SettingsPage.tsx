@@ -1,9 +1,9 @@
-import { Card, Select } from 'antd'
+import { Alert, Card, Skeleton } from 'antd'
 import type { TableColumnsType } from 'antd'
-import { useAuditLogsQuery } from '../api/hooks'
+import { useAuditLogsQuery, useSystemSettingsQuery } from '../api/hooks'
 import type { AuditLogEntry } from '../api/types'
-import { DataTable, ValueCell } from '../components/list'
-import { PendingData } from '../components/pending'
+import { ApiErrorState } from '../components/ApiErrorState'
+import { DataTable, FilterBar, ValueCell } from '../components/list'
 import { EMPTY_VALUE } from '../lib/emptyValue'
 import { formatDateTime } from '../lib/format'
 import { useUrlFilters } from '../lib/useUrlFilters'
@@ -14,7 +14,7 @@ import {
   auditActionLabel,
   auditActionLabels,
   auditObjectLabel,
-  pendingSystemParameters,
+  systemSettingRows,
 } from './settings'
 
 const actionOptions = ['auth.login', 'auth.logout', 'auth.refresh', 'http.post'].map((value) => ({
@@ -25,9 +25,13 @@ const actionOptions = ['auth.login', 'auth.logout', 'auth.refresh', 'http.post']
 export function SettingsPage() {
   const filters = useUrlFilters()
   const currentUserId = useAppStore((state) => state.currentUser?.user_id)
+  const systemSettings = useSystemSettingsQuery()
+  const period = filters.toQueryParams()
   const auditLogs = useAuditLogsQuery({
     page: filters.page,
     per_page: filters.perPage,
+    ...(typeof period.from === 'string' ? { from: period.from } : {}),
+    ...(typeof period.to === 'string' ? { to: period.to } : {}),
     ...(filters.filters.action ? { action: filters.filters.action } : {}),
   })
 
@@ -106,21 +110,36 @@ export function SettingsPage() {
             <p>Настройки синхронизации, резервных копий и оповещений</p>
           </div>
         </div>
-        <div className={styles.pendingWrapper}>
-          <PendingData id="settings.system-parameters">
+        {systemSettings.isPending ? (
+          <div className={styles.pendingWrapper}>
+            <Skeleton active paragraph={{ rows: 5 }} />
+          </div>
+        ) : systemSettings.isError ? (
+          <div className={styles.pendingWrapper}>
+            <ApiErrorState error={systemSettings.error} />
+          </div>
+        ) : (
+          <>
+            <Alert
+              className={styles.readOnlyNote}
+              type="info"
+              showIcon
+              title="Параметры показаны только для чтения"
+              description="Значения задаются на стороне сервера и из интерфейса не меняются."
+            />
             <ul className={styles.parameters}>
-              {pendingSystemParameters.map((parameter) => (
+              {systemSettingRows(systemSettings.data?.data).map((parameter) => (
                 <li key={parameter.title}>
                   <span>
                     <div>{parameter.title}</div>
                     <div className={styles.parameterDescription}>{parameter.description}</div>
                   </span>
-                  <span>{EMPTY_VALUE}</span>
+                  <span className={styles.parameterValue}>{parameter.value ?? EMPTY_VALUE}</span>
                 </li>
               ))}
             </ul>
-          </PendingData>
-        </div>
+          </>
+        )}
       </Card>
 
       <Card className={styles.panel}>
@@ -129,13 +148,11 @@ export function SettingsPage() {
             <h2>Журнал действий</h2>
             <p>Входы, выходы и изменения, выполненные через API</p>
           </div>
-          <Select
-            allowClear
-            className={styles.actionSelect}
-            placeholder="Все действия"
-            value={filters.filters.action}
-            options={actionOptions}
-            onChange={(value) => filters.setFilter('action', value ?? null)}
+        </div>
+        <div className={styles.filters}>
+          <FilterBar
+            filters={filters}
+            base={[{ key: 'action', label: 'Действие', options: actionOptions }]}
           />
         </div>
         <DataTable

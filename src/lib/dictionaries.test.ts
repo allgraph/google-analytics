@@ -14,7 +14,12 @@ import {
 describe('Google Ads dictionaries', () => {
   it('cover every account, connection, sync and entity status', () => {
     expect(Object.keys(googleAdsAccountStatuses)).toEqual(['active', 'inactive'])
-    expect(Object.keys(googleAdsConnectionStatuses)).toEqual(['connected', 'disconnected', 'error'])
+    expect(Object.keys(googleAdsConnectionStatuses)).toEqual([
+      'connected',
+      'disconnected',
+      'error',
+      'unknown',
+    ])
     expect(Object.keys(googleAdsSyncStatuses)).toEqual(['success', 'running', 'failed', 'stale'])
     expect(Object.keys(googleAdsEntityStatuses)).toEqual(['enabled', 'paused', 'removed'])
   })

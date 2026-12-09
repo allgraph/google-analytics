@@ -1,4 +1,4 @@
-import { Breadcrumb, Button, Card, Empty, Tooltip } from 'antd'
+import { Alert, Breadcrumb, Button, Card, Empty, Tooltip } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { SortOrder as TableSortOrder } from 'antd/es/table/interface'
 import { LockKeyhole, Settings2 } from 'lucide-react'
@@ -524,6 +524,15 @@ export function GoogleAdsEntitiesPage({ kind }: { kind: PageKind }) {
       />
       <Card className={styles.card} variant="outlined">
         <div className={styles.toolbar}>{filterBar}</div>
+        {kind === 'search-terms' && searchTerms.data?.search_terms_may_be_omitted ? (
+          <Alert
+            className={styles.privacyNote}
+            type="info"
+            showIcon
+            title="Часть поисковых запросов Google может скрывать"
+            description="Google Ads не передаёт запросы, которые не проходят порог конфиденциальности. Такие запросы в отчёт не попадают и системой не восстанавливаются."
+          />
+        ) : null}
         {table()}
       </Card>
       <ColumnSettings

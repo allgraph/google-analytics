@@ -1,4 +1,4 @@
-import type { GoogleAdsAccount, GoogleAdsSyncJob } from '../src/api/types/index.js'
+import type { GoogleAdsAccount } from '../src/api/types/index.js'
 
 export const MOCK_SENTINEL = 'ADCALLTRACK_LOCAL_MOCK_ONLY_7F3C9A'
 
@@ -48,7 +48,19 @@ export interface MockDailyMetric extends MockMetrics {
   google_ads_account_id: string
 }
 
-export type MockSyncJob = GoogleAdsSyncJob
+/** Внутренняя модель запуска синхронизации; в HTTP-ответе сериализуется в формат backend. */
+export interface MockSyncJob {
+  id: string
+  google_ads_account_id: string
+  started_at: string
+  finished_at: string | null
+  status: 'running' | 'success' | 'failed'
+  trigger_type: 'automatic' | 'manual'
+  received: number
+  inserted: number
+  updated: number
+  error: string | null
+}
 
 export interface MockDatabase {
   sentinel: typeof MOCK_SENTINEL
@@ -246,6 +258,7 @@ export function createMockDatabase(anchor = new Date()): MockDatabase {
           ? null
           : new Date(now.getTime() - (index + 1) * 3_600_000 + 180_000).toISOString(),
       status,
+      trigger_type: index % 3 === 0 ? 'manual' : 'automatic',
       received: status === 'running' ? 420 : 1200 + index * 40,
       inserted: status === 'failed' ? 0 : 50 + index,
       updated: status === 'failed' ? 0 : 1150 + index * 39,
@@ -257,6 +270,7 @@ export function createMockDatabase(anchor = new Date()): MockDatabase {
       started_at: new Date(now.getTime() - (index + 25) * 3_600_000).toISOString(),
       finished_at: new Date(now.getTime() - (index + 25) * 3_600_000 + 180_000).toISOString(),
       status: 'success',
+      trigger_type: 'automatic',
       received: 1100 + index * 40,
       inserted: 40 + index,
       updated: 1060 + index * 39,

@@ -12,7 +12,15 @@ import type {
   BreakdownGroup,
   DataEnvelope,
   DataSource,
+  GoogleAdsAccount,
+  GoogleAdsAccountDto,
+  GoogleAdsConnectionStatus,
   GoogleAdsEntityStatus,
+  GoogleAdsSyncError,
+  GoogleAdsSyncJob,
+  GoogleAdsSyncRunDto,
+  GoogleAdsSyncStatus,
+  GoogleAdsSyncTrigger,
   GoogleAdsMatchType,
   GoogleAdsSearchTermStatus,
   ErrorBody,
@@ -356,6 +364,93 @@ export function normalizeAnalyticsBreakdown(breakdown: AnalyticsBreakdownDto): A
     data_source: normalizeDataSource(breakdown.data_source),
     rows: rows.map((row) => normalizeBreakdownRow(row, breakdown.group_by)),
     pagination: normalizePagination(breakdown.pagination ?? undefined, undefined, rows.length),
+    search_terms_may_be_omitted: breakdown.search_terms_may_be_omitted === true,
+  }
+}
+
+function syncRunStatus(value: unknown): GoogleAdsSyncJob['status'] {
+  const status = text(value)?.toLowerCase()
+  if (status === 'succeeded' || status === 'success') return 'success'
+  if (status === 'failed' || status === 'error') return 'failed'
+  return 'running'
+}
+
+function syncTrigger(value: unknown): GoogleAdsSyncTrigger | null {
+  const trigger = text(value)?.toLowerCase()
+  return trigger === 'automatic' ||
+    trigger === 'manual' ||
+    trigger === 'backfill' ||
+    trigger === 'retry'
+    ? trigger
+    : null
+}
+
+export function normalizeSyncJob(run: GoogleAdsSyncRunDto): GoogleAdsSyncJob {
+  const status = syncRunStatus(run.status)
+  const errorCode = text(run.error_code)
+  return {
+    id: run.id,
+    google_ads_account_id: run.ads_account_id,
+    started_at: run.started_at,
+    finished_at: run.finished_at ?? null,
+    status,
+    trigger_type: syncTrigger(run.trigger_type),
+    rows_processed: finiteNumber(run.rows_processed),
+    error: status === 'failed' ? (text(run.error_message) ?? errorCode ?? 'failed') : null,
+    error_code: errorCode,
+  }
+}
+
+export function normalizeSyncError(run: GoogleAdsSyncRunDto): GoogleAdsSyncError {
+  const errorCode = text(run.error_code)
+  return {
+    sync_job_id: run.id,
+    google_ads_account_id: run.ads_account_id,
+    error: text(run.error_message) ?? errorCode ?? 'failed',
+    error_code: errorCode,
+    occurred_at: run.finished_at ?? run.started_at,
+  }
+}
+
+function accountSyncStatus(value: unknown): GoogleAdsSyncStatus | null {
+  const status = text(value)?.toLowerCase()
+  if (status === 'succeeded' || status === 'success') return 'success'
+  if (status === 'running' || status === 'failed' || status === 'stale') return status
+  return null
+}
+
+/**
+ * Состояние подключения. Backend его пока не присылает: успешная последняя синхронизация означает
+ * рабочий доступ, во всех остальных случаях состояние неизвестно.
+ */
+function accountConnectionStatus(
+  value: unknown,
+  syncStatus: GoogleAdsSyncStatus | null,
+): GoogleAdsConnectionStatus {
+  const status = text(value)?.toLowerCase()
+  if (status === 'connected' || status === 'disconnected' || status === 'error') return status
+  return syncStatus === 'success' ? 'connected' : 'unknown'
+}
+
+export function normalizeGoogleAdsAccount(account: GoogleAdsAccountDto): GoogleAdsAccount {
+  const lastSyncStatus = accountSyncStatus(account.last_sync_status)
+  return {
+    data_source: account.data_source,
+    id: account.id,
+    tenant_id: account.tenant_id,
+    name: account.name,
+    google_ads_customer_id: account.google_ads_customer_id,
+    currency_code: account.currency_code,
+    country_code: account.country_code,
+    timezone: text(account.timezone),
+    status: account.status,
+    connection_status: accountConnectionStatus(account.connection_status, lastSyncStatus),
+    connected_at: account.connected_at ?? null,
+    last_sync_at: account.last_sync_at ?? null,
+    last_sync_status: lastSyncStatus,
+    last_sync_error: text(account.last_sync_error),
+    created_at: account.created_at,
+    updated_at: account.updated_at,
   }
 }
 

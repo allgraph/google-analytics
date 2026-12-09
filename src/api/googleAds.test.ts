@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiFileRequest, apiConfig, apiRequest, contentDispositionFileName } from '../services/api'
 import {
   normalizeAdvertisingMetrics,
+  normalizeGoogleAdsAccount,
+  normalizeSyncError,
+  normalizeSyncJob,
   normalizeAnalyticsBreakdown,
   normalizeAnalyticsOverview,
   parseErrorEnvelope,
@@ -332,6 +335,128 @@ describe('advertising metric adapters', () => {
     expect(bare.rows).toEqual([])
     expect(bare.data_source).toBe('unverified')
     expect(bare.pagination.total).toBeUndefined()
+  })
+})
+
+describe('account and sync adapters', () => {
+  const account = {
+    data_source: 'google_ads' as const,
+    id: 'acc-1',
+    tenant_id: 'tenant-1',
+    name: 'Account one',
+    google_ads_customer_id: '1234567890',
+    currency_code: 'EUR',
+    country_code: 'DE',
+    status: 'active' as const,
+    created_at: '2026-12-01T10:00:00Z',
+    updated_at: '2026-12-01T10:00:00Z',
+  }
+
+  it('maps the backend sync status and infers the connection only from a successful sync', () => {
+    expect(
+      normalizeGoogleAdsAccount({
+        ...account,
+        last_sync_at: '2026-12-09T08:00:00Z',
+        last_sync_status: 'succeeded',
+        last_sync_error: null,
+      }),
+    ).toMatchObject({
+      last_sync_status: 'success',
+      connection_status: 'connected',
+      timezone: null,
+      connected_at: null,
+    })
+    expect(
+      normalizeGoogleAdsAccount({
+        ...account,
+        last_sync_status: 'failed',
+        last_sync_error: 'boom',
+      }),
+    ).toMatchObject({
+      last_sync_status: 'failed',
+      connection_status: 'unknown',
+      last_sync_error: 'boom',
+    })
+    expect(normalizeGoogleAdsAccount(account)).toMatchObject({
+      last_sync_status: null,
+      last_sync_at: null,
+      connection_status: 'unknown',
+    })
+  })
+
+  it('keeps the connection status when the backend provides it', () => {
+    expect(
+      normalizeGoogleAdsAccount({
+        ...account,
+        connection_status: 'disconnected',
+        last_sync_status: 'succeeded',
+        timezone: 'Europe/Berlin',
+      }),
+    ).toMatchObject({ connection_status: 'disconnected', timezone: 'Europe/Berlin' })
+  })
+
+  it('normalizes sync runs and errors from the backend format', () => {
+    const run = {
+      id: 'run-1',
+      ads_account_id: 'acc-1',
+      status: 'succeeded',
+      sync_kind: 'incremental',
+      trigger_type: 'automatic',
+      started_at: '2026-12-09T08:00:00Z',
+      finished_at: '2026-12-09T08:03:00Z',
+      rows_processed: 1200,
+      error_code: null,
+      error_message: null,
+    }
+    expect(normalizeSyncJob(run)).toEqual({
+      id: 'run-1',
+      google_ads_account_id: 'acc-1',
+      started_at: '2026-12-09T08:00:00Z',
+      finished_at: '2026-12-09T08:03:00Z',
+      status: 'success',
+      trigger_type: 'automatic',
+      rows_processed: 1200,
+      error: null,
+      error_code: null,
+    })
+
+    const failed = {
+      ...run,
+      status: 'failed',
+      trigger_type: 'manual',
+      error_code: 'GOOGLE_ADS_SYNC_FAILED',
+      error_message: 'quota exhausted',
+    }
+    expect(normalizeSyncJob(failed)).toMatchObject({
+      status: 'failed',
+      trigger_type: 'manual',
+      error: 'quota exhausted',
+      error_code: 'GOOGLE_ADS_SYNC_FAILED',
+    })
+    expect(normalizeSyncError(failed)).toEqual({
+      sync_job_id: 'run-1',
+      google_ads_account_id: 'acc-1',
+      error: 'quota exhausted',
+      error_code: 'GOOGLE_ADS_SYNC_FAILED',
+      occurred_at: '2026-12-09T08:03:00Z',
+    })
+    expect(
+      normalizeSyncJob({ ...run, status: 'queued', finished_at: null, trigger_type: 'cron' }),
+    ).toMatchObject({ status: 'running', finished_at: null, trigger_type: null })
+  })
+
+  it('passes the search term privacy notice through the breakdown', () => {
+    const base = {
+      from: '2026-09-01',
+      to: '2026-09-15',
+      group_by: 'search_term' as const,
+      rows: [],
+    }
+    expect(
+      normalizeAnalyticsBreakdown({ ...base, search_terms_may_be_omitted: true })
+        .search_terms_may_be_omitted,
+    ).toBe(true)
+    expect(normalizeAnalyticsBreakdown(base).search_terms_may_be_omitted).toBe(false)
   })
 })
 

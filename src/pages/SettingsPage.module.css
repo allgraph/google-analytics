@@ -35,8 +35,19 @@
   font-size: 12px;
 }
 
-.actionSelect {
-  width: 240px;
+.filters {
+  padding: 0 16px 12px;
+}
+
+.readOnlyNote {
+  margin: 0 16px 8px;
+}
+
+.parameterValue {
+  color: var(--color-heading);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .parameters {

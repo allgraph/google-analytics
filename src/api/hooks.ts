@@ -2,8 +2,12 @@ import { useQueries, useQuery, type QueryKey, type UseQueryResult } from '@tanst
 import { apiRequest, type ApiError } from '../services/api'
 import {
   mapDataEnvelope,
+  mapListEnvelope,
   normalizeAnalyticsBreakdown,
   normalizeAnalyticsOverview,
+  normalizeGoogleAdsAccount,
+  normalizeSyncError,
+  normalizeSyncJob,
   withApiQuery,
   type FormQueryParams,
 } from './adapters'
@@ -22,13 +26,16 @@ import type {
   DataEnvelope,
   EntityId,
   GoogleAdsAccount,
+  GoogleAdsAccountDto,
   GoogleAdsBreakdownRow,
   GoogleAdsConnection,
   GoogleAdsSyncError,
   GoogleAdsSyncHistoryQuery,
   GoogleAdsSyncJob,
+  GoogleAdsSyncRunDto,
   ListEnvelope,
   PageParams,
+  SystemSettings,
 } from './types'
 
 interface ApiQueryOptions {
@@ -85,10 +92,13 @@ export function useAdsAccountsQuery(
   const page = normalizedPage(params)
   return useQuery({
     queryKey: queryKeys.list(serverEntities.adsAccounts, params, page),
-    queryFn: ({ signal }) =>
-      apiRequest<ListEnvelope<GoogleAdsAccount>>(withApiQuery(apiRoutes.adsAccounts.list, params), {
-        signal,
-      }),
+    queryFn: async ({ signal }) => {
+      const envelope = await apiRequest<ListEnvelope<GoogleAdsAccountDto>>(
+        withApiQuery(apiRoutes.adsAccounts.list, params),
+        { signal },
+      )
+      return mapListEnvelope(envelope, normalizeGoogleAdsAccount)
+    },
   })
 }
 
@@ -96,11 +106,17 @@ export function useAdsAccountQuery(
   accountId: EntityId,
   options: ApiQueryOptions = {},
 ): UseQueryResult<DataEnvelope<GoogleAdsAccount>, ApiError> {
-  return useApiQuery(
-    queryKeys.detail(serverEntities.adsAccounts, accountId),
-    apiRoutes.adsAccounts.detail(accountId),
-    options,
-  )
+  return useQuery({
+    queryKey: queryKeys.detail(serverEntities.adsAccounts, accountId),
+    queryFn: async ({ signal }) => {
+      const envelope = await apiRequest<DataEnvelope<GoogleAdsAccountDto>>(
+        apiRoutes.adsAccounts.detail(accountId),
+        { signal },
+      )
+      return mapDataEnvelope(envelope, normalizeGoogleAdsAccount)
+    },
+    ...options,
+  })
 }
 
 export function useGoogleAdsConnectionQuery(
@@ -163,6 +179,7 @@ export function useAnalyticsBreakdownListQuery<T extends GoogleAdsBreakdownRow>(
       return {
         data: normalized.rows as T[],
         meta: normalized.pagination,
+        search_terms_may_be_omitted: normalized.search_terms_may_be_omitted,
       }
     },
     ...options,
@@ -188,7 +205,7 @@ export function useAnalyticsBreakdownQueries(
   }) as UseQueryResult<DataEnvelope<AnalyticsBreakdown>, ApiError>[]
 }
 
-/** Журнал аудита. Период backend принимает только в RFC3339, поэтому здесь он не передаётся. */
+/** Журнал аудита. Период передаётся датами `YYYY-MM-DD`, конечный день включается целиком. */
 export function useAuditLogsQuery(
   params: AuditLogsQuery = {},
 ): UseQueryResult<ListEnvelope<AuditLogEntry>, ApiError> {
@@ -201,16 +218,23 @@ export function useAuditLogsQuery(
   })
 }
 
+/** Действующие настройки системы; backend отдаёт их только на чтение. */
+export function useSystemSettingsQuery(): UseQueryResult<DataEnvelope<SystemSettings>, ApiError> {
+  return useApiQuery(queryKeys.entity(serverEntities.systemSettings), apiRoutes.systemSettings)
+}
+
 export function useGoogleAdsSyncJobsQuery(
   params: GoogleAdsSyncHistoryQuery = {},
 ): UseQueryResult<ListEnvelope<GoogleAdsSyncJob>, ApiError> {
   return useQuery({
     queryKey: queryKeys.list(serverEntities.googleAdsSyncJobs, params, normalizedPage(params)),
-    queryFn: ({ signal }) =>
-      apiRequest<ListEnvelope<GoogleAdsSyncJob>>(
+    queryFn: async ({ signal }) => {
+      const envelope = await apiRequest<ListEnvelope<GoogleAdsSyncRunDto>>(
         withApiQuery(apiRoutes.googleAds.syncJobs, params),
         { signal },
-      ),
+      )
+      return mapListEnvelope(envelope, normalizeSyncJob)
+    },
   })
 }
 
@@ -219,10 +243,12 @@ export function useGoogleAdsSyncErrorsQuery(
 ): UseQueryResult<ListEnvelope<GoogleAdsSyncError>, ApiError> {
   return useQuery({
     queryKey: queryKeys.list(serverEntities.googleAdsSyncErrors, params, normalizedPage(params)),
-    queryFn: ({ signal }) =>
-      apiRequest<ListEnvelope<GoogleAdsSyncError>>(
+    queryFn: async ({ signal }) => {
+      const envelope = await apiRequest<ListEnvelope<GoogleAdsSyncRunDto>>(
         withApiQuery(apiRoutes.googleAds.syncErrors, params),
         { signal },
-      ),
+      )
+      return mapListEnvelope(envelope, normalizeSyncError)
+    },
   })
 }

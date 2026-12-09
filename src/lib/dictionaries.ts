@@ -39,6 +39,7 @@ export const googleAdsConnectionStatuses: Dictionary<GoogleAdsConnectionStatus> 
   connected: { label: 'Подключён', tone: 'green' },
   disconnected: { label: 'Не подключён', tone: 'gray' },
   error: { label: 'Ошибка', tone: 'red' },
+  unknown: { label: 'Нет данных', tone: 'gray' },
 }
 
 export const googleAdsSyncStatuses: Dictionary<GoogleAdsSyncStatus> = {

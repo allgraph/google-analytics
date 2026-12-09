@@ -13,6 +13,7 @@ export const apiRoutes = {
     auditLogs: '/auth/audit-logs',
   },
   currentUser: '/auth/me',
+  systemSettings: '/settings/system',
   adsAccounts: {
     list: '/ads-accounts',
     detail: (accountId: EntityId) => `/ads-accounts/${segment(accountId)}`,

@@ -75,6 +75,9 @@ export interface GoogleAdsSyncHistoryQuery extends Partial<PageParams> {
 
 export interface AuditLogsQuery extends Partial<PageParams> {
   action?: string
+  /** Даты `YYYY-MM-DD`; конечный день backend включает целиком. */
+  from?: IsoDate
+  to?: IsoDate
 }
 
 export interface GoogleAdsSyncRequest {

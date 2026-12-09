@@ -16,12 +16,19 @@ export interface PendingEntry {
 }
 
 const registry: Record<string, PendingEntry> = {
-  'settings.system-parameters': {
-    screen: 'Settings',
-    element: 'Общие параметры системы',
-    variant: 'block',
+  'sync.inserted-updated': {
+    screen: 'Sync / System Status',
+    element: 'Число добавленных и обновлённых строк',
+    variant: 'column',
     issue: 'backend',
-    note: 'нет API для чтения и сохранения настроек синхронизации, копий и оповещений',
+    note: 'запуск синхронизации содержит только общее число обработанных строк',
+  },
+  'accounts.connection-details': {
+    screen: 'Google Ads Accounts',
+    element: 'Часовой пояс и дата подключения',
+    variant: 'column',
+    issue: 'backend',
+    note: 'в списке аккаунтов нет timezone, connection_status и connected_at',
   },
 }
 

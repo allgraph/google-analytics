@@ -49,7 +49,8 @@ export interface AuditLogEntry {
 }
 
 export type GoogleAdsAccountStatus = 'active' | 'inactive'
-export type GoogleAdsConnectionStatus = 'connected' | 'disconnected' | 'error'
+/** `unknown` — backend не сообщил состояние подключения и его нельзя вывести из синхронизации. */
+export type GoogleAdsConnectionStatus = 'connected' | 'disconnected' | 'error' | 'unknown'
 export type GoogleAdsSyncStatus = 'success' | 'running' | 'failed' | 'stale'
 export type GoogleAdsEntityStatus = 'enabled' | 'paused' | 'removed'
 export type GoogleAdsMatchType = 'broad' | 'phrase' | 'exact'
@@ -64,13 +65,36 @@ export interface GoogleAdsAccount {
   google_ads_customer_id: string
   currency_code: CurrencyCode
   country_code: string
-  timezone: string
+  timezone: string | null
   status: GoogleAdsAccountStatus
   connection_status: GoogleAdsConnectionStatus
   connected_at: IsoDateTime | null
   last_sync_at: IsoDateTime | null
   last_sync_status: GoogleAdsSyncStatus | null
   last_sync_error: string | null
+  created_at: IsoDateTime
+  updated_at: IsoDateTime
+}
+
+/**
+ * Аккаунт в том виде, в каком его отдаёт backend. `timezone`, `connection_status` и
+ * `connected_at` backend пока не присылает; `last_sync_status` приходит как `succeeded` / `failed`.
+ */
+export interface GoogleAdsAccountDto {
+  data_source: DataSource
+  id: EntityId
+  tenant_id: EntityId
+  name: string
+  google_ads_customer_id: string
+  currency_code: CurrencyCode
+  country_code: string
+  status: GoogleAdsAccountStatus
+  timezone?: string | null
+  connection_status?: string | null
+  connected_at?: IsoDateTime | null
+  last_sync_at?: IsoDateTime | null
+  last_sync_status?: string | null
+  last_sync_error?: string | null
   created_at: IsoDateTime
   updated_at: IsoDateTime
 }
@@ -253,6 +277,8 @@ export interface AnalyticsBreakdownDto {
   data_source?: string | null
   rows?: AnalyticsRowDto[] | null
   pagination?: { limit: number; offset: number; total?: number } | null
+  /** Google может не отдавать часть поисковых запросов по правилам конфиденциальности. */
+  search_terms_may_be_omitted?: boolean | null
 }
 
 export interface AnalyticsBreakdown {
@@ -262,6 +288,7 @@ export interface AnalyticsBreakdown {
   data_source: DataSource
   rows: GoogleAdsBreakdownRow[]
   pagination: PaginationMeta
+  search_terms_may_be_omitted: boolean
 }
 
 export interface GoogleAdsConnection {
@@ -279,21 +306,58 @@ export interface GoogleAdsOAuthCallback {
   ads_account_id: EntityId
 }
 
+export type GoogleAdsSyncTrigger = 'automatic' | 'manual' | 'backfill' | 'retry'
+
+/** Запуск синхронизации в формате backend (`/google-ads/sync-jobs`, `/google-ads/sync-errors`). */
+export interface GoogleAdsSyncRunDto {
+  id: EntityId
+  ads_account_id: EntityId
+  /** `succeeded`, `failed` или незавершённое состояние. */
+  status: string
+  sync_kind?: string | null
+  trigger_type?: string | null
+  started_at: IsoDateTime
+  finished_at?: IsoDateTime | null
+  window_start?: IsoDateTime | null
+  window_end?: IsoDateTime | null
+  rows_processed?: number | null
+  error_code?: string | null
+  error_message?: string | null
+}
+
 export interface GoogleAdsSyncJob {
   id: EntityId
   google_ads_account_id: EntityId
   started_at: IsoDateTime
   finished_at: IsoDateTime | null
   status: 'running' | 'success' | 'failed'
-  received: number
-  inserted: number
-  updated: number
+  trigger_type: GoogleAdsSyncTrigger | null
+  /** Число обработанных строк; разбивки на добавленные и обновлённые backend не даёт. */
+  rows_processed: number | null
   error: string | null
+  error_code: string | null
 }
 
 export interface GoogleAdsSyncError {
   sync_job_id: EntityId
   google_ads_account_id: EntityId
   error: string
+  error_code: string | null
   occurred_at: IsoDateTime
+}
+
+/** Действующие настройки системы (`/settings/system`). Backend отдаёт их только на чтение. */
+export interface SystemSettings {
+  sync?: {
+    backend_enabled?: boolean
+    backend_interval_seconds?: number
+    backend_overlap_seconds?: number
+    backend_reconcile_interval_seconds?: number
+    collector_interval_managed_externally?: boolean
+    collector_overlap_seconds?: number
+    history_days?: number
+  }
+  retry?: { collector_batch_max_attempts?: number; job_max_attempts?: number }
+  backups?: { managed_externally?: boolean }
+  alerts?: { enabled?: boolean; telegram_configured?: boolean }
 }

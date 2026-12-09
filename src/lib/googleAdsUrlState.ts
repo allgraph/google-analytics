@@ -38,6 +38,9 @@ function apiFilters(filters: UrlFiltersApi) {
   }
 }
 
+/** Колонки, которые считает сам frontend: backend отклоняет экспорт с неизвестной колонкой. */
+const FRONTEND_ONLY_COLUMNS: ReadonlySet<string> = new Set(['click_share'])
+
 export function exportRequestFromUrl(
   filters: UrlFiltersApi,
   groupBy: BreakdownGroup,
@@ -45,5 +48,10 @@ export function exportRequestFromUrl(
   format: ExportFormat,
 ): AnalyticsExportRequest {
   const { page: _page, per_page: _perPage, ...query } = apiFilters(filters)
-  return { ...query, group_by: groupBy, columns, format } as AnalyticsExportRequest
+  return {
+    ...query,
+    group_by: groupBy,
+    columns: columns.filter((column) => !FRONTEND_ONLY_COLUMNS.has(column)),
+    format,
+  } as AnalyticsExportRequest
 }

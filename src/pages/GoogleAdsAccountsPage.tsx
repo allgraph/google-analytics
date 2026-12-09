@@ -52,6 +52,7 @@ import { appRoutes } from '../routing/routes'
 import { apiConfig } from '../services/api'
 import pageStyles from './Page.module.css'
 import styles from './GoogleAdsAccountsPage.module.css'
+import { safeSyncErrorMessage } from './syncStatus'
 
 interface AccountFormValues {
   name: string
@@ -136,7 +137,11 @@ export function GoogleAdsAccountsPage() {
 
   const accounts = useMemo(() => accountsQuery.data?.data ?? [], [accountsQuery.data])
   const summary = useMemo(() => summarizeGoogleAdsAccounts(accounts), [accounts])
-  const authorizableAccounts = accounts.filter(accountCanAuthorize)
+  // Кнопка «Подключить через Google» предлагает все аккаунты без подтверждённого подключения,
+  // включая те, чьё состояние backend не сообщил.
+  const authorizableAccounts = accounts.filter(
+    (account) => account.status === 'inactive' || account.connection_status !== 'connected',
+  )
   const total = accountsQuery.data?.meta.total ?? accounts.length
 
   const closeOauth = () => {
@@ -367,8 +372,11 @@ export function GoogleAdsAccountsPage() {
       title: 'Последняя ошибка',
       dataIndex: 'last_sync_error',
       width: 270,
+      // Сырой текст backend может содержать детали запроса — показываем безопасную формулировку.
       render: (value: string | null) => (
-        <span className={value ? styles.errorText : undefined}>{value || '—'}</span>
+        <span className={value ? styles.errorText : undefined}>
+          {value ? safeSyncErrorMessage(value) : '—'}
+        </span>
       ),
     },
     {
@@ -554,7 +562,9 @@ export function GoogleAdsAccountsPage() {
                   <div className={styles.fullDetail}>
                     <dt>Последняя ошибка</dt>
                     <dd className={account.last_sync_error ? styles.errorText : undefined}>
-                      {account.last_sync_error || '—'}
+                      {account.last_sync_error
+                        ? safeSyncErrorMessage(account.last_sync_error)
+                        : '—'}
                     </dd>
                   </div>
                 </dl>

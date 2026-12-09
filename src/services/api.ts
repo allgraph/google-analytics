@@ -13,6 +13,8 @@ export const apiConfig = {
   baseUrl: API_BASE_URL,
   mode: import.meta.env.VITE_API_MODE,
   timeout: 15_000,
+  /** Экспорт до 100000 строк backend готовит заметно дольше обычного запроса. */
+  fileTimeout: 180_000,
 } as const
 
 export class ApiError extends Error {
@@ -35,6 +37,7 @@ export class ApiError extends Error {
 
 interface SendOptions {
   includeAccessToken?: boolean
+  timeoutMs?: number
 }
 
 interface RequestOptions extends SendOptions {
@@ -89,14 +92,14 @@ function networkError(didTimeout: boolean): ApiError {
 async function send(
   path: string,
   init: RequestInit = {},
-  { includeAccessToken = true }: SendOptions = {},
+  { includeAccessToken = true, timeoutMs = apiConfig.timeout }: SendOptions = {},
 ): Promise<Response> {
   const controller = new AbortController()
   let didTimeout = false
   const timeout = window.setTimeout(() => {
     didTimeout = true
     controller.abort('timeout')
-  }, apiConfig.timeout)
+  }, timeoutMs)
   const abortFromCaller = () => controller.abort(init.signal?.reason)
   if (init.signal?.aborted) abortFromCaller()
   else init.signal?.addEventListener('abort', abortFromCaller, { once: true })
@@ -250,7 +253,7 @@ export function contentDispositionFileName(value: string | null): string | null 
 
 async function requestFile(path: string, init: RequestInit, canRefresh = true): Promise<ApiFile> {
   if (canRefresh) await ensureFreshAccessToken()
-  const response = await send(path, init)
+  const response = await send(path, init, { timeoutMs: apiConfig.fileTimeout })
 
   if (response.status === 401 && canRefresh) {
     await refreshAccessToken()

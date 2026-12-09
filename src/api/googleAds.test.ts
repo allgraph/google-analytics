@@ -510,6 +510,29 @@ describe('envelopes, files and mutation invalidation', () => {
     expect(new Headers(request.headers).get('accept')).toBe('*/*')
   })
 
+  it('gives file exports a longer timeout than ordinary requests', async () => {
+    const delays: number[] = []
+    const stubTransport = (response: Response) => {
+      Object.assign(apiConfig, { baseUrl: '/api/v1' })
+      vi.stubGlobal('window', {
+        setTimeout: (handler: () => void, delay: number) => {
+          delays.push(delay)
+          return globalThis.setTimeout(handler, delay)
+        },
+        clearTimeout: globalThis.clearTimeout,
+      })
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    }
+
+    stubTransport(new Response('a,b', { headers: { 'content-type': 'text/csv' } }))
+    await apiFileRequest('/analytics/export?format=csv')
+    stubTransport(Response.json({ data: [] }))
+    await apiRequest('/ads-accounts')
+
+    expect(delays).toEqual([apiConfig.fileTimeout, apiConfig.timeout])
+    expect(apiConfig.fileTimeout).toBeGreaterThan(apiConfig.timeout)
+  })
+
   it('handles 204 and binary API errors through the common envelope parser', async () => {
     installBrowserTransport(new Response(null, { status: 204 }))
     await expect(apiRequest('/ads-accounts/account-1', { method: 'DELETE' })).resolves.toEqual({

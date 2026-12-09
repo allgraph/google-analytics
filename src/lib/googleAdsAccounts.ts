@@ -5,6 +5,7 @@ export const googleAdsConnectionStatuses: Dictionary<GoogleAdsAccount['connectio
   connected: { label: 'Подключён', tone: 'green' },
   disconnected: { label: 'Отключён', tone: 'gray' },
   error: { label: 'Ошибка OAuth', tone: 'red' },
+  unknown: { label: 'Нет данных', tone: 'gray' },
 }
 
 export const googleAdsSyncStatuses: Dictionary<

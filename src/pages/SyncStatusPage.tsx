@@ -10,6 +10,7 @@ import {
 import { useSyncGoogleAdsAccountMutation } from '../api/mutations'
 import type { GoogleAdsSyncError, GoogleAdsSyncJob } from '../api/types'
 import { DataTable } from '../components/list'
+import { pendingColumn } from '../components/pending'
 import { StatusTag } from '../components/StatusTag'
 import { formatDateTime, formatDurationSeconds, formatNumber } from '../lib/format'
 import { useUrlFilters } from '../lib/useUrlFilters'
@@ -22,7 +23,7 @@ import {
   syncAccountSummary,
   syncDurationSeconds,
   syncErrorCategoryLabels,
-  syncStatusLabels,
+  syncTriggerLabels,
 } from './syncStatus'
 
 const statusDictionary = {
@@ -44,7 +45,6 @@ export function SyncStatusPage() {
     page: filters.page,
     per_page: filters.perPage,
     ...(filters.filters.ads_account_id ? { ads_account_id: filters.filters.ads_account_id } : {}),
-    ...(filters.filters.status ? { status: filters.filters.status } : {}),
   }
   const jobs = useGoogleAdsSyncJobsQuery(query)
   const errors = useGoogleAdsSyncErrorsQuery({
@@ -85,6 +85,12 @@ export function SyncStatusPage() {
       ),
     },
     {
+      key: 'trigger_type',
+      title: 'Тип запуска',
+      dataIndex: 'trigger_type',
+      render: (value: GoogleAdsSyncJob['trigger_type']) => (value ? syncTriggerLabels[value] : '—'),
+    },
+    {
       key: 'status',
       title: 'Статус',
       dataIndex: 'status',
@@ -107,26 +113,23 @@ export function SyncStatusPage() {
         formatDurationSeconds(syncDurationSeconds(row.started_at, row.finished_at)),
     },
     {
-      key: 'received',
+      key: 'rows_processed',
       title: 'Получено',
-      dataIndex: 'received',
+      dataIndex: 'rows_processed',
       align: 'right',
-      render: (value: number) => formatNumber(value),
+      render: (value: number | null) => (value === null ? '—' : formatNumber(value)),
     },
-    {
+    // Разбивку на добавленные и обновлённые строки backend не отдаёт — колонки стоят заглушкой.
+    pendingColumn<GoogleAdsSyncJob>('sync.inserted-updated', {
       key: 'inserted',
       title: 'Добавлено',
-      dataIndex: 'inserted',
       align: 'right',
-      render: (value: number) => formatNumber(value),
-    },
-    {
+    }),
+    pendingColumn<GoogleAdsSyncJob>('sync.inserted-updated', {
       key: 'updated',
       title: 'Обновлено',
-      dataIndex: 'updated',
       align: 'right',
-      render: (value: number) => formatNumber(value),
-    },
+    }),
     {
       key: 'error',
       title: 'Ошибка',
@@ -250,23 +253,11 @@ export function SyncStatusPage() {
             options={accounts.map((account) => ({ value: account.id, label: account.name }))}
             onChange={(value) => filters.setFilter('ads_account_id', value ?? null)}
           />
-          {activeTab === 'history' ? (
-            <Select
-              allowClear
-              className={styles.statusSelect}
-              placeholder="Все статусы"
-              value={filters.filters.status}
-              options={Object.entries(syncStatusLabels).map(([value, label]) => ({ value, label }))}
-              onChange={(value) => filters.setFilter('status', value ?? null)}
-            />
-          ) : null}
         </div>
         <Tabs
           className={styles.tabs}
           activeKey={activeTab}
-          onChange={(tab) =>
-            filters.setFilters({ tab: tab === 'errors' ? 'errors' : null, status: null })
-          }
+          onChange={(tab) => filters.setFilters({ tab: tab === 'errors' ? 'errors' : null })}
           items={[
             {
               key: 'history',

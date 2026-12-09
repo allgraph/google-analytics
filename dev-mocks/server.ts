@@ -7,6 +7,8 @@ import type {
   AnalyticsRowDto,
   AuditLogEntry,
   BreakdownGroup,
+  GoogleAdsSyncRunDto,
+  SystemSettings,
 } from '../src/api/types/index.js'
 import {
   createMockDatabase,
@@ -16,6 +18,7 @@ import {
   type MockDatabase,
   type MockEntity,
   type MockMetrics,
+  type MockSyncJob,
   type MockScenario,
 } from './data.js'
 
@@ -606,6 +609,39 @@ function breakdown(url: URL, db: MockDatabase): MockResponse {
   }
 }
 
+/** Запуск синхронизации в формате backend. */
+function wireSyncRun(job: MockSyncJob): GoogleAdsSyncRunDto {
+  return {
+    id: job.id,
+    ads_account_id: job.google_ads_account_id,
+    status: job.status === 'success' ? 'succeeded' : job.status,
+    sync_kind: 'incremental',
+    trigger_type: job.trigger_type,
+    started_at: job.started_at,
+    finished_at: job.finished_at,
+    window_start: job.started_at,
+    window_end: job.finished_at ?? job.started_at,
+    rows_processed: job.received,
+    error_code: job.error ? 'GOOGLE_ADS_SYNC_FAILED' : null,
+    error_message: job.error,
+  }
+}
+
+const MOCK_SYSTEM_SETTINGS: SystemSettings = {
+  sync: {
+    backend_enabled: true,
+    backend_interval_seconds: 3600,
+    backend_overlap_seconds: 300,
+    backend_reconcile_interval_seconds: 86_400,
+    collector_interval_managed_externally: true,
+    collector_overlap_seconds: 86_400,
+    history_days: 90,
+  },
+  retry: { collector_batch_max_attempts: 4, job_max_attempts: 5 },
+  backups: { managed_externally: true },
+  alerts: { enabled: false, telegram_configured: false },
+}
+
 /** Журнал аудита в формате backend: список без `total`, с фильтром по действию. */
 function auditLogs(url: URL, db: MockDatabase): MockResponse {
   const actions = ['auth.login', 'auth.refresh', 'http.post', 'auth.refresh', 'auth.logout']
@@ -1113,6 +1149,7 @@ export function createMockHandler(scenario: MockScenario, anchor = new Date()) {
         started_at: new Date().toISOString(),
         finished_at: null,
         status: 'running' as const,
+        trigger_type: 'manual' as const,
         received: 0,
         inserted: 0,
         updated: 0,
@@ -1120,29 +1157,20 @@ export function createMockHandler(scenario: MockScenario, anchor = new Date()) {
       }
       db.syncJobs.unshift(job)
       account.last_sync_status = 'running'
-      return { body: { data: job } }
+      return { body: { data: wireSyncRun(job) } }
     }
-    if (path === '/google-ads/sync-jobs' && method === 'GET')
-      return listResponse(
-        db.syncJobs.filter(
-          (job) =>
-            !url.searchParams.get('ads_account_id') ||
-            job.google_ads_account_id === url.searchParams.get('ads_account_id'),
-        ),
-        url,
-      )
-    if (path === '/google-ads/sync-errors' && method === 'GET')
-      return listResponse(
-        db.syncJobs
-          .filter((job) => job.error)
-          .map((job) => ({
-            sync_job_id: job.id,
-            google_ads_account_id: job.google_ads_account_id,
-            error: job.error,
-            occurred_at: job.finished_at ?? job.started_at,
-          })),
-        url,
-      )
+    if (path === '/google-ads/sync-jobs' || path === '/google-ads/sync-errors') {
+      const accountId = url.searchParams.get('ads_account_id')
+      const runs = db.syncJobs
+        .filter((job) => !accountId || job.google_ads_account_id === accountId)
+        .filter((job) => path === '/google-ads/sync-jobs' || job.status === 'failed')
+        .map(wireSyncRun)
+      const limit = Math.max(1, Number(url.searchParams.get('limit') ?? 100))
+      const offset = Math.max(0, Number(url.searchParams.get('offset') ?? 0))
+      // Как и backend, список запусков не сообщает общее число записей.
+      return { body: { data: runs.slice(offset, offset + limit), pagination: { limit, offset } } }
+    }
+    if (path === '/settings/system') return { body: { data: MOCK_SYSTEM_SETTINGS } }
     if (path === '/__mock/sentinel') return { body: { data: MOCK_SENTINEL } }
     return undefined
   }

@@ -8,6 +8,7 @@ const statusLabels: Record<GoogleAdsAccount['connection_status'], string> = {
   connected: 'подключён',
   disconnected: 'отключён',
   error: 'ошибка OAuth',
+  unknown: 'состояние подключения неизвестно',
 }
 
 export function GoogleAdsAccountPicker({

@@ -9,8 +9,10 @@ info:
     query-параметры необязательны; это дополнительно указано в их описании.
     Неизвестные JSON-поля отклоняются. Денежные значения передаются в minor units.
 servers:
+  - url: /
+    description: Текущий origin (DEV или production)
   - url: https://api.adcalltrack.de
-    description: Production
+    description: Production — выбирать явно только для production
 tags:
   - {name: System, description: Проверки состояния и служебные ресурсы}
   - {name: Auth, description: Аутентификация и текущий пользователь}
@@ -29,13 +31,48 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/v1/google-ads/oauth:
+    post:
+      tags: [Google Ads]
+      summary: Устаревшее общее OAuth-подключение отключено
+      deprecated: true
+      description: Используйте отдельный POST /api/v1/google-ads/accounts/{ads_account_id}/oauth для каждого аккаунта.
+      responses:
+        '410': {description: GOOGLE_ADS_INDIVIDUAL_OAUTH_REQUIRED}
+  /api/v1/google-ads/connections:
+    get:
+      tags: [Google Ads]
+      summary: Метаданные OAuth-связей аккаунтов
+      description: Возвращает только метаданные, никогда не credentials. Старые общие связи следует переподключить поштучно.
+      responses:
+        '200': {description: Массив OAuth-связей tenant}
+  /api/v1/google-ads/connections/{connection_id}/accessible-accounts:
+    parameters:
+      - {name: connection_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Google Ads]
+      summary: Доступные независимые advertiser accounts
+      description: Выполняет live-проверку ListAccessibleCustomers. MCC/manager accounts не возвращаются; connected показывает локальное подключение.
+      responses:
+        '200': {description: customer_id, name, currency_code, time_zone, test_account, connected и необязательный ads_account_id}
+        '502': {description: OAuth или Google Ads API недоступны}
+  /api/v1/google-ads/connections/{connection_id}/accounts:
+    parameters:
+      - {name: connection_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Google Ads]
+      summary: Устаревшее массовое прикрепление аккаунтов отключено
+      deprecated: true
+      description: Каждый аккаунт подключается отдельным OAuth-действием.
+      responses:
+        '410': {description: GOOGLE_ADS_INDIVIDUAL_OAUTH_REQUIRED}
   /api/v1/google-ads/accounts/{ads_account_id}/oauth:
     parameters:
       - {name: ads_account_id, in: path, required: true, schema: {type: string, format: uuid}}
     post:
       tags: [Google Ads]
-      summary: Начать официальный OAuth для одного аккаунта
-      description: Только unscoped owner/technical_admin. Сохранить Set-Cookie в том же браузере до callback. OAuth должен быть включён на сервере.
+      summary: Подключить аккаунт через OAuth на центральном backend (legacy)
+      description: Для аккаунтов без отдельного collector VPS. При наличии collector token OAuth выполняется на collector VPS и этот маршрут недоступен. Только unscoped owner/technical_admin.
       responses:
         '200':
           description: data.authorization_url; Set-Cookie для защиты callback
@@ -51,6 +88,22 @@ paths:
                       authorization_url: {type: string, format: uri}
         '403': {description: Требуется администратор без scopes}
         '404': {description: Аккаунт не найден или является demo}
+  /api/v1/google-ads/accounts/{ads_account_id}/collector-token:
+    parameters: [{$ref: '#/components/parameters/AdsAccountID'}]
+    post:
+      tags: [Google Ads]
+      summary: Выдать или ротировать ключ отдельного VPS-сборщика
+      description: Только unscoped owner/technical_admin. Возвращает секрет один раз и удаляет старую центральную OAuth-связь только этого аккаунта. Передать ключ в collector.env на соответствующем VPS. Не вызывать без подготовленного VPS.
+      responses:
+        '200': {description: data.token и ads_account_id; сохранить token только на VPS}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [Google Ads]
+      summary: Отозвать ключ VPS-сборщика
+      description: Останавливает приём данных от этого VPS, не затрагивая другие аккаунты.
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
   /api/v1/google-ads/oauth/callback:
     get:
       tags: [Google Ads]
@@ -62,7 +115,7 @@ paths:
         - {name: code, in: query, required: false, schema: {type: string}, description: Обязателен при успешной авторизации Google}
         - {name: error, in: query, required: false, schema: {type: string}}
       responses:
-        '200': {description: Подключено; data.connected=true и ads_account_id}
+        '200': {description: Создана отдельная OAuth-связь; возвращены connection_id, ads_account_id и данные только выбранного advertiser account}
         '400': {description: Истёкшее/невалидное/повторное состояние или отказ Google}
         '403': {description: Нет прямого доступа либо manager account либо роль отозвана}
         '502': {description: Ошибка Google OAuth/API}
@@ -72,14 +125,14 @@ paths:
     get:
       tags: [Google Ads]
       summary: Наличие сохранённой OAuth авторизации
-      description: Не live проверка токена; только unscoped owner/technical_admin.
+      description: Не live проверка токена; только unscoped owner/technical_admin. requires_reauthorization=true означает старую общую связь, которую надо переподключить отдельно.
       responses:
         '200': {description: data.connected и ads_account_id; без credentials}
         '404': {description: Аккаунт не найден}
     delete:
       tags: [Google Ads]
-      summary: Удалить локальные credentials и OAuth состояния
-      description: Не удаляет историю/аккаунт и не отзывает глобальный Google grant.
+      summary: Отключить один аккаунт
+      description: Не затрагивает другие аккаунты и сохранённую историю.
       responses:
         '204': {description: Локальная авторизация удалена}
   /api/v1/google-ads/accounts/{ads_account_id}/resources/{resource}:
@@ -534,18 +587,34 @@ paths:
     parameters:
       - {$ref: '#/components/parameters/AdsAccountIDsFilter'}
       - {$ref: '#/components/parameters/DataSourceFilter'}
+      - {$ref: '#/components/parameters/AnalyticsSort'}
+      - {$ref: '#/components/parameters/AnalyticsOrder'}
+      - {$ref: '#/components/parameters/AnalyticsMatchType'}
+      - {$ref: '#/components/parameters/AnalyticsRegion'}
+      - {$ref: '#/components/parameters/AnalyticsGeoID'}
+      - {$ref: '#/components/parameters/AnalyticsKeywordID'}
+      - {$ref: '#/components/parameters/Limit'}
+      - {$ref: '#/components/parameters/Offset'}
     get:
       tags: [Analytics]
       summary: Сводные KPI
+      description: data.rows содержит страницы аккаунтов, data.totals содержит итоги по валютам для всего отфильтрованного периода. data.pagination содержит limit, offset и total. data.data_source возвращает выбранный источник или all.
       parameters: [{$ref: '#/components/parameters/From'}, {$ref: '#/components/parameters/To'}, {$ref: '#/components/parameters/AdsAccountFilter'}, {$ref: '#/components/parameters/SiteFilter'}, {$ref: '#/components/parameters/CampaignFilter'}, {$ref: '#/components/parameters/AdGroupFilter'}, {$ref: '#/components/parameters/KeywordFilter'}, {$ref: '#/components/parameters/SearchTermFilter'}, {$ref: '#/components/parameters/AdFilter'}, {$ref: '#/components/parameters/DeviceFilter'}, {$ref: '#/components/parameters/CountryFilter'}, {$ref: '#/components/parameters/CityFilter'}, {$ref: '#/components/parameters/DistrictFilter'}, {$ref: '#/components/parameters/ServiceFilter'}, {$ref: '#/components/parameters/OperatorFilter'}, {$ref: '#/components/parameters/MasterFilter'}, {$ref: '#/components/parameters/StatusFilter'}, {$ref: '#/components/parameters/ConfidenceFilter'}]
-      responses: {'200': {$ref: '#/components/responses/Data'}}
+      responses: {'200': {$ref: '#/components/responses/AnalyticsReport'}}
   /api/v1/analytics/breakdown:
     parameters:
       - {$ref: '#/components/parameters/AdsAccountIDsFilter'}
       - {$ref: '#/components/parameters/DataSourceFilter'}
+      - {$ref: '#/components/parameters/AnalyticsSort'}
+      - {$ref: '#/components/parameters/AnalyticsOrder'}
+      - {$ref: '#/components/parameters/AnalyticsMatchType'}
+      - {$ref: '#/components/parameters/AnalyticsRegion'}
+      - {$ref: '#/components/parameters/AnalyticsGeoID'}
+      - {$ref: '#/components/parameters/AnalyticsKeywordID'}
     get:
       tags: [Analytics]
       summary: Разрез аналитики
+      description: data.pagination сообщает число строк до пагинации. Атрибуты присутствуют, когда применимы и однозначны. conversion_rate равен конверсиям, делённым на клики. Отношения с нулевым знаменателем возвращаются как null.
       parameters:
         - {$ref: '#/components/parameters/From'}
         - {$ref: '#/components/parameters/To'}
@@ -567,13 +636,13 @@ paths:
         - {$ref: '#/components/parameters/ConfidenceFilter'}
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Offset'}
-        - {name: group_by, in: query, required: true, description: Обязательное — измерение группировки, schema: {type: string, enum: [account, site, campaign, ad_group, keyword, search_term, ad, device, country, city, district, service, operator, master, status, confidence]}}
-      responses: {'200': {$ref: '#/components/responses/Data'}}
+        - {name: group_by, in: query, required: true, description: Обязательное — измерение группировки, schema: {type: string, enum: [day, account, site, campaign, ad_group, keyword, search_term, ad, device, country, region, city, geography, district, service, operator, master, status, confidence]}}
+      responses: {'200': {$ref: '#/components/responses/AnalyticsReport'}}
   /api/v1/analytics/export:
     get:
       tags: [Analytics]
-      summary: CSV экспорт рекламных показателей
-      description: До 100000 строк, с теми же tenant/site/project scopes. CTR и Google Ads CPA пересчитываются из итогов. CRM-финансы не экспортируются.
+      summary: Экспорт рекламных показателей
+      description: До 100000 строк. Фильтры и сортировка совпадают с breakdown. Без group_by выгружаются строки по аккаунтам. Колонка account содержит название аккаунта, если оно однозначно. Колонки spend, average_cpc, cpa и conversion_value используют единицы валюты. Явные колонки с суффиксом _minor сохраняют минимальные единицы.
       parameters:
         - {$ref: '#/components/parameters/From'}
         - {$ref: '#/components/parameters/To'}
@@ -583,10 +652,41 @@ paths:
         - {$ref: '#/components/parameters/CampaignFilter'}
         - {$ref: '#/components/parameters/AdGroupFilter'}
         - {$ref: '#/components/parameters/DeviceFilter'}
-        - {name: group_by, in: query, required: false, schema: {type: string, enum: [account, campaign, ad_group, keyword, search_term, ad, device, country, city]}}
+        - {$ref: '#/components/parameters/AnalyticsSort'}
+        - {$ref: '#/components/parameters/AnalyticsOrder'}
+        - {$ref: '#/components/parameters/AnalyticsMatchType'}
+        - {$ref: '#/components/parameters/AnalyticsRegion'}
+        - {$ref: '#/components/parameters/AnalyticsGeoID'}
+        - {$ref: '#/components/parameters/StatusFilter'}
+        - {$ref: '#/components/parameters/KeywordFilter'}
+        - {$ref: '#/components/parameters/AnalyticsKeywordID'}
+        - {$ref: '#/components/parameters/SearchTermFilter'}
+        - {$ref: '#/components/parameters/AdFilter'}
+        - {$ref: '#/components/parameters/CountryFilter'}
+        - {$ref: '#/components/parameters/CityFilter'}
+        - {$ref: '#/components/parameters/DistrictFilter'}
+        - {$ref: '#/components/parameters/SiteFilter'}
+        - {$ref: '#/components/parameters/ServiceFilter'}
+        - {$ref: '#/components/parameters/OperatorFilter'}
+        - {$ref: '#/components/parameters/MasterFilter'}
+        - {$ref: '#/components/parameters/ConfidenceFilter'}
+        - {name: format, in: query, schema: {type: string, enum: [csv, xlsx], default: csv}}
+        - {name: columns, in: query, description: Имена колонок через запятую в нужном порядке. Например name и spend., schema: {type: string, example: 'name,spend'}}
+        - {name: group_by, in: query, schema: {type: string, enum: [day, account, site, campaign, ad_group, keyword, search_term, ad, device, country, region, city, geography, district, service, operator, master, status, confidence]}}
       responses:
-        '200': {description: CSV advertising report, content: {text/csv: {schema: {type: string}}}}
+        '200':
+          description: Файл отчёта
+          content:
+            text/csv: {schema: {type: string, format: binary}}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {schema: {type: string, format: binary}}
         '400': {$ref: '#/components/responses/Error'}
+  /api/v1/settings/system:
+    get:
+      tags: [Analytics]
+      summary: Чтение действующих настроек синхронизации, повторов, резервных копий и оповещений
+      responses:
+        '200': {$ref: '#/components/responses/Data'}
+        '403': {$ref: '#/components/responses/Error'}
   /api/v1/analytics/accounts/{ads_account_id}/entities/{entity}:
     get:
       tags: [Analytics]
@@ -622,15 +722,86 @@ paths:
       summary: Синхронизировать Ads account
       parameters:
         - {name: through, in: query, required: false, description: Необязательно — синхронизировать до момента RFC3339, schema: {type: string, format: date-time}}
-      responses: {'200': {$ref: '#/components/responses/Data'}}
+      description: Для отдельного VPS-сборщика возвращает 202 с job_id; центральный сервер не выполняет Google-запрос.
+      responses: {'200': {$ref: '#/components/responses/Data'}, '202': {$ref: '#/components/responses/Data'}}
   /api/v1/google-ads/accounts/{ads_account_id}/reconcile:
     parameters: [{$ref: '#/components/parameters/AdsAccountID'}]
     post:
       tags: [Google Ads]
       summary: Пересчитать данные Ads за день
       parameters:
-        - {name: day, in: query, required: false, description: Необязательно — дата YYYY-MM-DD; по умолчанию текущий день, schema: {type: string, format: date}}
+        - {name: day, in: query, required: false, description: Необязательно — дата YYYY-MM-DD; по умолчанию вчерашний день UTC, schema: {type: string, format: date}}
+      description: Для отдельного VPS-сборщика возвращает 202 с job_id; задание выполняется только его collector.
+      responses: {'200': {$ref: '#/components/responses/Data'}, '202': {$ref: '#/components/responses/Data'}}
+  /api/v1/google-ads/accounts/{ads_account_id}/backfills:
+    parameters: [{$ref: '#/components/parameters/AdsAccountID'}]
+    post:
+      tags: [Google Ads]
+      summary: Запустить историческую загрузку
+      description: Период изменяемый, максимум 730 дней. Без тела загружаются последние 90 завершённых дней.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                from: {type: string, format: date, description: Необязательно — начало периода YYYY-MM-DD включительно}
+                to: {type: string, format: date, description: Необязательно — конец периода YYYY-MM-DD включительно}
+      responses:
+        '202': {$ref: '#/components/responses/Data'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/v1/google-ads/accounts/{ads_account_id}/sync-status:
+    parameters: [{$ref: '#/components/parameters/AdsAccountID'}]
+    get:
+      tags: [Google Ads]
+      summary: Последняя синхронизация и текущий historical backfill
       responses: {'200': {$ref: '#/components/responses/Data'}}
+  /api/v1/google-ads/sync-jobs:
+    get:
+      tags: [Google Ads]
+      summary: История запусков синхронизации рекламных аккаунтов
+      parameters:
+        - {$ref: '#/components/parameters/AdsAccountFilter'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses: {'200': {$ref: '#/components/responses/List'}}
+  /api/v1/google-ads/sync-errors:
+    get:
+      tags: [Google Ads]
+      summary: История неуспешных запусков синхронизации
+      parameters:
+        - {$ref: '#/components/parameters/AdsAccountFilter'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses: {'200': {$ref: '#/components/responses/List'}}
+  /api/v1/google-ads/accounts/{ads_account_id}/sync-runs:
+    parameters: [{$ref: '#/components/parameters/AdsAccountID'}]
+    get:
+      tags: [Google Ads]
+      summary: Журнал успешных и ошибочных синхронизаций
+      description: trigger_type принимает значения automatic, manual, backfill и retry. Повтор отправки одного пакета не создаёт отдельную запись запуска.
+      parameters:
+        - {name: limit, in: query, required: false, description: Необязательно — 1..200, по умолчанию 50, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses: {'200': {$ref: '#/components/responses/Data'}}
+  /api/v1/google-ads/accounts/{ads_account_id}/performance/{dimension}:
+    parameters:
+      - {$ref: '#/components/parameters/AdsAccountID'}
+      - {name: dimension, in: path, required: true, description: Обязательное измерение, schema: {type: string, enum: [keyword, search_term, geo]}}
+    get:
+      tags: [Google Ads]
+      summary: Performance ключей, поисковых запросов или географии
+      description: Период изменяемый, максимум 730 дней; по умолчанию последние 30 дней.
+      parameters:
+        - {$ref: '#/components/parameters/From'}
+        - {$ref: '#/components/parameters/To'}
+        - {$ref: '#/components/parameters/CampaignFilter'}
+        - {$ref: '#/components/parameters/AdGroupFilter'}
+      responses:
+        '200': {$ref: '#/components/responses/Data'}
+        '400': {$ref: '#/components/responses/Error'}
   /api/v1/attribution/config:
     get:
       tags: [Attribution]
@@ -699,7 +870,13 @@ components:
     ServiceFilter: {name: service_id, in: query, required: false, description: Необязательно — service UUID, schema: {type: string, format: uuid}}
     OperatorFilter: {name: operator_id, in: query, required: false, description: Необязательно — operator UUID, schema: {type: string, format: uuid}}
     MasterFilter: {name: master_id, in: query, required: false, description: Необязательно — master UUID, schema: {type: string, format: uuid}}
-    StatusFilter: {name: status, in: query, required: false, description: Необязательно — статус бизнес-сущности, schema: {type: string}}
+    StatusFilter: {name: status, in: query, required: false, description: Статус сущности без учёта регистра, schema: {type: string}}
+    AnalyticsSort: {name: sort, in: query, schema: {type: string, enum: [spend, impressions, clicks, ctr, average_cpc, conversions, conversion_rate, cpa, conversion_value, roas, name, status, type, match_type, campaign_id, ad_group_id, ad_id, keyword_id, device, country, city]}}
+    AnalyticsOrder: {name: order, in: query, schema: {type: string, enum: [asc, desc], default: asc}}
+    AnalyticsMatchType: {name: match_type, in: query, description: Тип соответствия ключевого слова или поискового запроса без учёта регистра, schema: {type: string, enum: [broad, phrase, exact]}}
+    AnalyticsRegion: {name: region, in: query, schema: {type: string}}
+    AnalyticsGeoID: {name: geo_id, in: query, schema: {type: string}}
+    AnalyticsKeywordID: {name: keyword_id, in: query, schema: {type: string}}
     ConfidenceFilter: {name: confidence, in: query, required: false, description: Необязательно — confidence атрибуции, schema: {type: string}}
     TenantID: {name: tenant_id, in: path, required: true, description: Обязательное — UUID текущего tenant, schema: {type: string, format: uuid}}
     MembershipID: {name: membership_id, in: path, required: true, description: Обязательное — UUID membership, schema: {type: string, format: uuid}}
@@ -748,6 +925,15 @@ components:
     AlertRule: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AlertRuleRequest'}}}}
     TelegramDestination: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/TelegramDestinationRequest'}}}}
   responses:
+    AnalyticsReport:
+      description: Отчёт аналитики
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/AnalyticsReport'}
     Healthy: {description: Процесс работает, content: {application/json: {schema: {type: object, required: [status], properties: {status: {type: string, example: ok}}}}}}
     Ready: {description: Процесс и PostgreSQL готовы, content: {application/json: {schema: {type: object, required: [status], properties: {status: {type: string, example: ready}}}}}}
     NoContent: {description: Операция выполнена; response body отсутствует}
@@ -776,6 +962,59 @@ components:
                   request_id: 38f26d0a6939d3a3e1df1847605179c0
     Error: {description: Ошибка, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
   schemas:
+    AnalyticsReport:
+      type: object
+      required: [from, to, rows, data_source, pagination]
+      properties:
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        group_by: {type: string}
+        data_source: {type: string, enum: [all, google_ads, demo, unverified]}
+        search_terms_may_be_omitted: {type: boolean, description: Google может не отдавать часть запросов по правилам конфиденциальности.}
+        rows: {type: array, items: {$ref: '#/components/schemas/AnalyticsRow'}}
+        totals: {type: array, items: {$ref: '#/components/schemas/AnalyticsRow'}}
+        pagination:
+          type: object
+          required: [limit, offset, total]
+          properties:
+            limit: {type: integer}
+            offset: {type: integer}
+            total: {type: integer}
+    AnalyticsRow:
+      type: object
+      required: [key, label, currency_code, metrics]
+      properties:
+        key: {type: string}
+        label: {type: string}
+        currency_code: {type: string}
+        ads_account_id: {type: string, format: uuid}
+        account: {type: string}
+        status: {type: string}
+        type: {type: string}
+        match_type: {type: string}
+        campaign_id: {type: string}
+        ad_group_id: {type: string}
+        ad_id: {type: string}
+        keyword_id: {type: string}
+        headline: {type: string}
+        device: {type: string}
+        country: {type: string}
+        region: {type: string}
+        city: {type: string}
+        geo_id: {type: string}
+        metrics:
+          type: object
+          properties:
+            google_ads_spend_minor: {type: integer, format: int64}
+            impressions: {type: integer, format: int64}
+            ad_clicks: {type: integer, format: int64}
+            google_conversions: {type: number}
+            google_conversion_value_minor: {type: integer, format: int64}
+            conversion_rate: {type: number, nullable: true}
+            ctr_percent: {type: number}
+            average_cpc_minor: {type: number, nullable: true}
+            google_ads_cpa_minor: {type: number, nullable: true}
+            google_ads_roas: {type: number, nullable: true}
     DataEnvelope:
       type: object
       required: [data]

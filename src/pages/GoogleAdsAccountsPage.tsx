@@ -38,6 +38,7 @@ import {
 } from '../api'
 import type { AdsAccountWriteRequest, GoogleAdsAccount } from '../api/types'
 import { ApiErrorState } from '../components/ApiErrorState'
+import { pendingColumn } from '../components/pending'
 import { StatusTag } from '../components/StatusTag'
 import {
   formatGoogleAdsCustomerId,
@@ -89,8 +90,16 @@ function formatDate(value: string | null, withTime = false): string {
   return withTime ? dateTimeFormatter.format(date) : dateFormatter.format(date)
 }
 
+/**
+ * Авторизация нужна, когда подключения точно нет. При неизвестном состоянии (backend его не
+ * прислал) основным действием остаётся синхронизация, а авторизация доступна из меню.
+ */
 function accountCanAuthorize(account: GoogleAdsAccount): boolean {
-  return account.connection_status !== 'connected' || account.status === 'inactive'
+  return (
+    account.status === 'inactive' ||
+    account.connection_status === 'disconnected' ||
+    account.connection_status === 'error'
+  )
 }
 
 function localOAuthCallbackPath(authorizationUrl: string): string | null {
@@ -319,7 +328,11 @@ export function GoogleAdsAccountsPage() {
       width: 90,
       render: (value: string) => <span className={styles.mono}>{value}</span>,
     },
-    { title: 'Часовой пояс', dataIndex: 'timezone', width: 155 },
+    pendingColumn<GoogleAdsAccount>('accounts.connection-details', {
+      title: 'Часовой пояс',
+      dataIndex: 'timezone',
+      width: 155,
+    }),
     {
       title: 'Подключение',
       dataIndex: 'connection_status',
@@ -328,12 +341,12 @@ export function GoogleAdsAccountsPage() {
         <StatusTag dictionary={googleAdsConnectionStatuses} code={value} />
       ),
     },
-    {
+    pendingColumn<GoogleAdsAccount>('accounts.connection-details', {
       title: 'Дата подключения',
       dataIndex: 'connected_at',
       width: 150,
       render: (value: string | null) => <span className={styles.mono}>{formatDate(value)}</span>,
-    },
+    }),
     {
       title: 'Последняя синхр.',
       dataIndex: 'last_sync_at',
@@ -519,7 +532,7 @@ export function GoogleAdsAccountsPage() {
                   </div>
                   <div>
                     <dt>Часовой пояс</dt>
-                    <dd>{account.timezone}</dd>
+                    <dd>{account.timezone ?? '—'}</dd>
                   </div>
                   <div>
                     <dt>Подключён</dt>

@@ -72,3 +72,7 @@
   color: var(--color-secondary);
   box-shadow: inset 0 0 0 1px var(--color-border);
 }
+
+.privacyNote {
+  margin: 0 16px 14px;
+}

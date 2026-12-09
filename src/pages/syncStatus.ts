@@ -1,4 +1,4 @@
-import type { GoogleAdsAccount, GoogleAdsSyncJob } from '../api/types'
+import type { GoogleAdsAccount, GoogleAdsSyncJob, GoogleAdsSyncTrigger } from '../api/types'
 
 export type SyncErrorCategory = 'auth' | 'quota' | 'api' | 'unknown'
 
@@ -13,6 +13,13 @@ export const syncStatusLabels: Record<GoogleAdsSyncJob['status'], string> = {
   running: 'Выполняется',
   success: 'Успешно',
   failed: 'Ошибка',
+}
+
+export const syncTriggerLabels: Record<GoogleAdsSyncTrigger, string> = {
+  automatic: 'Автоматически',
+  manual: 'Вручную',
+  backfill: 'Историческая загрузка',
+  retry: 'Повтор после ошибки',
 }
 
 export function syncDurationSeconds(

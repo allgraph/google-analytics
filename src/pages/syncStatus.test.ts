@@ -55,11 +55,11 @@ describe('sync status helpers', () => {
         started_at: finishedAt,
         finished_at: finishedAt,
         status,
-        received: 0,
-        inserted: 0,
-        updated: 0,
+        trigger_type: 'automatic',
+        rows_processed: 0,
         error: null,
-      }) as GoogleAdsSyncJob
+        error_code: null,
+      }) satisfies GoogleAdsSyncJob
 
     const latest = lastSuccessfulSyncByAccount([
       job('account-1', 'success', '2026-09-18T10:00:00Z'),

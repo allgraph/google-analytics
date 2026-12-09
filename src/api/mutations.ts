@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { apiFileRequest, apiRequest } from '../services/api'
-import { withApiQuery } from './adapters'
+import { mapDataEnvelope, normalizeGoogleAdsAccount, withApiQuery } from './adapters'
 import { queryKeys, serverEntities } from './queryKeys'
 import { apiRoutes } from './routes'
 import type {
@@ -8,12 +8,11 @@ import type {
   AnalyticsExportRequest,
   DataEnvelope,
   EntityId,
-  GoogleAdsAccount,
+  GoogleAdsAccountDto,
   GoogleAdsConnection,
   GoogleAdsOAuthCallback,
   GoogleAdsOAuthStart,
   GoogleAdsReconcileRequest,
-  GoogleAdsSyncJob,
   GoogleAdsSyncRequest,
 } from './types'
 
@@ -66,10 +65,13 @@ async function invalidateSyncData(client: QueryClient, accountId: EntityId) {
 export function useCreateAdsAccountMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body: AdsAccountWriteRequest) =>
-      apiRequest<DataEnvelope<GoogleAdsAccount>>(
-        apiRoutes.adsAccounts.list,
-        jsonRequest('POST', body),
+    mutationFn: async (body: AdsAccountWriteRequest) =>
+      mapDataEnvelope(
+        await apiRequest<DataEnvelope<GoogleAdsAccountDto>>(
+          apiRoutes.adsAccounts.list,
+          jsonRequest('POST', body),
+        ),
+        normalizeGoogleAdsAccount,
       ),
     onSuccess: async () => invalidateAdvertisingData(client),
   })
@@ -78,10 +80,13 @@ export function useCreateAdsAccountMutation() {
 export function useUpdateAdsAccountMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ accountId, body }: AccountWriteVariables) =>
-      apiRequest<DataEnvelope<GoogleAdsAccount>>(
-        apiRoutes.adsAccounts.detail(accountId),
-        jsonRequest('PUT', body),
+    mutationFn: async ({ accountId, body }: AccountWriteVariables) =>
+      mapDataEnvelope(
+        await apiRequest<DataEnvelope<GoogleAdsAccountDto>>(
+          apiRoutes.adsAccounts.detail(accountId),
+          jsonRequest('PUT', body),
+        ),
+        normalizeGoogleAdsAccount,
       ),
     onSuccess: async (_data, { accountId }) => invalidateAdvertisingData(client, accountId),
   })
@@ -151,7 +156,7 @@ export function useSyncGoogleAdsAccountMutation() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ accountId, through }: GoogleAdsSyncRequest & { accountId: EntityId }) =>
-      apiRequest<DataEnvelope<GoogleAdsSyncJob>>(
+      apiRequest<DataEnvelope<unknown>>(
         withApiQuery(apiRoutes.googleAds.sync(accountId), { through }),
         { method: 'POST' },
       ),
@@ -163,7 +168,7 @@ export function useReconcileGoogleAdsAccountMutation() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ accountId, day }: GoogleAdsReconcileRequest & { accountId: EntityId }) =>
-      apiRequest<DataEnvelope<GoogleAdsSyncJob>>(
+      apiRequest<DataEnvelope<unknown>>(
         withApiQuery(apiRoutes.googleAds.reconcile(accountId), { day }),
         { method: 'POST' },
       ),

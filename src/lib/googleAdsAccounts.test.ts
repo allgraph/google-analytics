@@ -52,4 +52,14 @@ describe('Google Ads account presentation', () => {
 
     expect(summary).toEqual({ connected: 1, syncing: 1, error: 2, disconnected: 2 })
   })
+
+  it('does not count an account with an unknown connection as connected', () => {
+    expect(
+      summarizeGoogleAdsAccounts([
+        account('connected', 'success'),
+        account('unknown', null),
+        account('unknown', 'failed'),
+      ]),
+    ).toEqual({ connected: 1, syncing: 0, error: 1, disconnected: 0 })
+  })
 })

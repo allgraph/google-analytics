@@ -35,7 +35,8 @@ export function summarizeGoogleAdsAccounts(
         summary.error += 1
       } else if (account.last_sync_status === 'running') {
         summary.syncing += 1
-      } else {
+      } else if (account.connection_status === 'connected') {
+        // Аккаунт с неизвестным состоянием подключения подключённым не считается.
         summary.connected += 1
       }
       return summary

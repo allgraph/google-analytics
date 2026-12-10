@@ -578,9 +578,11 @@ export function CampaignHierarchyPage({ kind }: { kind: HierarchyPageKind }) {
           navigate({
             pathname: appRoutes.keywords,
             search: hierarchyNavigationSearch(location.search, {
+              // Ключевые слова принадлежат группе, а не объявлению: с ad_id backend вернёт
+              // пустой список, поэтому на уровень ключей передаются только кампания и группа.
               campaignId: row.campaign_id ?? undefined,
               adGroupId: row.ad_group_id ?? undefined,
-              adId: row.ad_id,
+              adId: null,
             }),
           })
         }

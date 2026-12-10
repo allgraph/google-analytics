@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { entityNavigationSearch, searchTermLabel } from './googleAdsEntityPage'
+import type { UrlFiltersApi } from '../lib/useUrlFilters'
+import { entityNavigationSearch, entityQueryFromUrl, searchTermLabel } from './googleAdsEntityPage'
 
 describe('Search Terms privacy', () => {
   it('never substitutes a hidden Google query', () => {
@@ -29,5 +30,37 @@ describe('Keyword drill-down URL', () => {
     expect(params.has('page')).toBe(false)
     expect(params.has('sort')).toBe(false)
     expect(params.has('search_term')).toBe(false)
+  })
+})
+
+describe('Keyword and search term API query', () => {
+  const filters = (query: Record<string, string>): UrlFiltersApi =>
+    ({
+      filters: query,
+      toQueryParams: () => ({
+        page: 1,
+        per_page: 10,
+        from: '2026-08-01',
+        to: '2026-09-15',
+        ...query,
+      }),
+    }) as unknown as UrlFiltersApi
+
+  it('keeps the campaign and ad group but never sends the ad id', () => {
+    const query = entityQueryFromUrl(
+      filters({ campaign_id: 'c1', ad_group_id: 'g1', ad_id: 'a1', status: 'enabled' }),
+      'keyword',
+    )
+    expect(query).toMatchObject({ campaign_id: 'c1', ad_group_id: 'g1', status: 'enabled' })
+    expect(query).not.toHaveProperty('ad_id')
+  })
+
+  it('passes the search box value under the page search key', () => {
+    expect(entityQueryFromUrl(filters({ search_term: 'buy shoes' }), 'search_term')).toMatchObject({
+      search_term: 'buy shoes',
+    })
+    expect(entityQueryFromUrl(filters({ search_term: 'stale' }), 'keyword')).not.toHaveProperty(
+      'search_term',
+    )
   })
 })

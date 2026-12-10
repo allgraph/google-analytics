@@ -622,6 +622,9 @@ function wireSyncRun(job: MockSyncJob): GoogleAdsSyncRunDto {
     window_start: job.started_at,
     window_end: job.finished_at ?? job.started_at,
     rows_processed: job.received,
+    received: job.received,
+    inserted: job.inserted,
+    updated: job.updated,
     error_code: job.error ? 'GOOGLE_ADS_SYNC_FAILED' : null,
     error_message: job.error,
   }

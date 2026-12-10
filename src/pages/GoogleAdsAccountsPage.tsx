@@ -38,7 +38,6 @@ import {
 } from '../api'
 import type { AdsAccountWriteRequest, GoogleAdsAccount } from '../api/types'
 import { ApiErrorState } from '../components/ApiErrorState'
-import { pendingColumn } from '../components/pending'
 import { StatusTag } from '../components/StatusTag'
 import {
   formatGoogleAdsCustomerId,
@@ -333,11 +332,12 @@ export function GoogleAdsAccountsPage() {
       width: 90,
       render: (value: string) => <span className={styles.mono}>{value}</span>,
     },
-    pendingColumn<GoogleAdsAccount>('accounts.connection-details', {
+    {
       title: 'Часовой пояс',
       dataIndex: 'timezone',
       width: 155,
-    }),
+      render: (value: string | null) => value ?? '—',
+    },
     {
       title: 'Подключение',
       dataIndex: 'connection_status',
@@ -346,12 +346,12 @@ export function GoogleAdsAccountsPage() {
         <StatusTag dictionary={googleAdsConnectionStatuses} code={value} />
       ),
     },
-    pendingColumn<GoogleAdsAccount>('accounts.connection-details', {
+    {
       title: 'Дата подключения',
       dataIndex: 'connected_at',
       width: 150,
       render: (value: string | null) => <span className={styles.mono}>{formatDate(value)}</span>,
-    }),
+    },
     {
       title: 'Последняя синхр.',
       dataIndex: 'last_sync_at',

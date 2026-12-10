@@ -391,11 +391,13 @@ export function normalizeSyncJob(run: GoogleAdsSyncRunDto): GoogleAdsSyncJob {
   return {
     id: run.id,
     google_ads_account_id: run.ads_account_id,
-    started_at: run.started_at,
+    started_at: run.started_at ?? null,
     finished_at: run.finished_at ?? null,
     status,
     trigger_type: syncTrigger(run.trigger_type),
-    rows_processed: finiteNumber(run.rows_processed),
+    received: finiteNumber(run.received) ?? finiteNumber(run.rows_processed),
+    inserted: finiteNumber(run.inserted),
+    updated: finiteNumber(run.updated),
     error: status === 'failed' ? (text(run.error_message) ?? errorCode ?? 'failed') : null,
     error_code: errorCode,
   }
@@ -408,7 +410,7 @@ export function normalizeSyncError(run: GoogleAdsSyncRunDto): GoogleAdsSyncError
     google_ads_account_id: run.ads_account_id,
     error: text(run.error_message) ?? errorCode ?? 'failed',
     error_code: errorCode,
-    occurred_at: run.finished_at ?? run.started_at,
+    occurred_at: run.finished_at ?? run.started_at ?? null,
   }
 }
 
@@ -420,8 +422,8 @@ function accountSyncStatus(value: unknown): GoogleAdsSyncStatus | null {
 }
 
 /**
- * Состояние подключения. Backend его пока не присылает: успешная последняя синхронизация означает
- * рабочий доступ, во всех остальных случаях состояние неизвестно.
+ * Состояние подключения из ответа backend. Если поле не пришло, успешная последняя синхронизация
+ * означает рабочий доступ, во всех остальных случаях состояние неизвестно.
  */
 function accountConnectionStatus(
   value: unknown,

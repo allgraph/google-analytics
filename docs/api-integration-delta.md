@@ -2,13 +2,13 @@
 
 Рабочий документ этапа «Централизованная аналитика Google Ads». Описывает, как frontend сопряжён с
 фактическим backend API и чего backend пока не обеспечивает. Сверено с `dev.adcalltrack.de`
-09.12.2026.
+10.12.2026.
 
 ## Источники
 
 | Документ | Что это | Статус |
 |---|---|---|
-| [openapi-backend.yaml](./openapi-backend.yaml) | Копия `https://api-dev.adcalltrack.de/openapi.yaml` от 09.12.2026: пути, методы, параметры, схема отчёта аналитики | Источник для маршрутов и параметров |
+| [openapi-backend.yaml](./openapi-backend.yaml) | Копия `https://api-dev.adcalltrack.de/openapi.yaml` от 10.12.2026: пути, методы, параметры, схема отчёта аналитики | Источник для маршрутов и параметров |
 | `src/api/types/domains.ts` | Wire DTO, записанные по фактическим ответам backend | Действующий контракт полей ответов |
 | `project-materials/planning/НОВОЕ_ТЗ_GOOGLE_ADS_ПЛАН_1_МЕСЯЦ.md` | План и обязательный объём этапа | Требования |
 | `project-materials/prototype/Callgraph Ads - мультиаккаунт Google Ads.html` | Прототип: состав экранов и элементов | Эталон интерфейса |
@@ -67,25 +67,26 @@
 | Раздел | Маршрут | Ручки backend | Состояние |
 |---|---|---|---|
 | Dashboard | `/dashboard` | `/analytics/overview`, `/analytics/breakdown` (`account`, `day`) | работает |
-| Google Ads Accounts | `/accounts` | `/ads-accounts`, `/google-ads/accounts/{id}/oauth`, `/connection`, `/grant`, `/sync` | работает; часовой пояс и дата подключения — заглушка |
+| Google Ads Accounts | `/accounts` | `/ads-accounts`, `/google-ads/accounts/{id}/oauth`, `/connection`, `/grant`, `/sync` | работает |
 | Campaigns, Ad Groups, Ads | `/campaigns`, `/ad-groups`, `/ads` | `/analytics/breakdown` (`campaign`, `ad_group`, `ad`) | работает |
 | Keywords, Search Terms | `/keywords`, `/search-terms` | `/analytics/breakdown` (`keyword`, `search_term`) | работает; о скрытых Google запросах сообщает общая пометка |
 | Geography | `/geography` | `/analytics/breakdown` (`geography`) | работает |
 | Devices | `/devices` | `/analytics/breakdown` (`device`) | работает; «Доля кликов» считается на frontend |
-| Sync / System Status | `/sync` | `/google-ads/sync-jobs`, `/google-ads/sync-errors` | работает; «Добавлено» и «Обновлено» — заглушка |
+| Sync / System Status | `/sync` | `/google-ads/sync-jobs`, `/google-ads/sync-errors` | работает |
 | Settings | `/settings` | `/settings/system`, `/auth/audit-logs` | параметры показаны только для чтения; журнал действий работает |
 | Экспорт | кнопка в таблицах | `/analytics/export` | CSV и XLSX с выбранными колонками, фильтрами и сортировкой |
 
 ### Формат аккаунтов и синхронизации
 
-- `/ads-accounts` отдаёт `last_sync_at`, `last_sync_status` (`succeeded` / `failed` / `null`) и
-  `last_sync_error`. Полей `timezone`, `connection_status` и `connected_at` нет. Состояние
-  подключения frontend считает известным только при успешной последней синхронизации, иначе
-  показывает «Нет данных» (`normalizeGoogleAdsAccount`).
+- `/ads-accounts` отдаёт `timezone`, `connected_at`, `connection_status` (`connected` /
+  `disconnected` / `error`), `last_sync_at`, `last_sync_status` (`succeeded` / `failed` / `null`) и
+  `last_sync_error`. Неизвестные `timezone` и `connected_at` равны `null`.
 - `/google-ads/sync-jobs` и `/google-ads/sync-errors` отдают запуски в одном формате:
   `id`, `ads_account_id`, `status`, `sync_kind`, `trigger_type` (`automatic` / `manual` / `backfill` /
-  `retry`), `started_at`, `finished_at`, `window_start`, `window_end`, `rows_processed`,
-  `error_code`, `error_message`. Общего числа записей и фильтра по статусу нет.
+  `retry`), `started_at`, `finished_at`, `window_start`, `window_end`, `received`, `inserted`,
+  `updated`, `rows_processed`, `error_code`, `error_message`. У старых запусков `inserted`,
+  `updated` и `started_at` равны `null` — интерфейс показывает прочерк. Общего числа записей и
+  фильтра по статусу нет.
 - `/settings/system` принимает только `GET`.
 - `/analytics/breakdown?group_by=search_term` отдаёт на уровне отчёта
   `search_terms_may_be_omitted`; признака скрытия у отдельной строки нет.
@@ -94,13 +95,13 @@
 
 ## Открытые задачи backend
 
+Обязательные пункты нового ТЗ со стороны backend закрыты; заглушек в интерфейсе нет. Остаётся:
+
 | Что нужно | На что влияет |
 |---|---|
-| `timezone`, `connection_status`, `connected_at` в `/ads-accounts` | Google Ads Accounts, заглушка `accounts.connection-details`; счётчик «Подключены» |
-| Число добавленных и обновлённых строк в запуске синхронизации | Sync / System Status, заглушка `sync.inserted-updated` |
-| Сохранение параметров системы | Settings: сейчас только просмотр |
+| Сохранение параметров системы (в ТЗ не входит, есть в прототипе) | Settings: сейчас только просмотр |
 | `google_conversion_value_minor` и `google_ads_roas` равны нулю: в Google Ads у конверсии задана ценность 0 | Dashboard, Campaigns, Keywords, Search Terms |
-| Время ответа `group_by=geography` — около 10 с на 50 строк | Geography |
+| Время ответа `group_by=geography` около 10 с; выгрузка поисковых запросов не уложилась в 2 минуты | Geography, экспорт |
 | Production-спецификация `api.adcalltrack.de/openapi.yaml` не обновлена; актуальная — `api-dev.adcalltrack.de/openapi.yaml` | контракт |
 
 ## Как поддерживать документ

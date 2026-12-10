@@ -391,8 +391,16 @@ describe('account and sync adapters', () => {
         connection_status: 'disconnected',
         last_sync_status: 'succeeded',
         timezone: 'Europe/Berlin',
+        connected_at: '2026-12-01T10:00:00Z',
       }),
-    ).toMatchObject({ connection_status: 'disconnected', timezone: 'Europe/Berlin' })
+    ).toMatchObject({
+      connection_status: 'disconnected',
+      timezone: 'Europe/Berlin',
+      connected_at: '2026-12-01T10:00:00Z',
+    })
+    expect(
+      normalizeGoogleAdsAccount({ ...account, connection_status: 'connected', timezone: null }),
+    ).toMatchObject({ connection_status: 'connected', timezone: null, connected_at: null })
   })
 
   it('normalizes sync runs and errors from the backend format', () => {
@@ -405,6 +413,9 @@ describe('account and sync adapters', () => {
       started_at: '2026-12-09T08:00:00Z',
       finished_at: '2026-12-09T08:03:00Z',
       rows_processed: 1200,
+      received: 1200,
+      inserted: 50,
+      updated: 1150,
       error_code: null,
       error_message: null,
     }
@@ -415,7 +426,9 @@ describe('account and sync adapters', () => {
       finished_at: '2026-12-09T08:03:00Z',
       status: 'success',
       trigger_type: 'automatic',
-      rows_processed: 1200,
+      received: 1200,
+      inserted: 50,
+      updated: 1150,
       error: null,
       error_code: null,
     })
@@ -443,6 +456,24 @@ describe('account and sync adapters', () => {
     expect(
       normalizeSyncJob({ ...run, status: 'queued', finished_at: null, trigger_type: 'cron' }),
     ).toMatchObject({ status: 'running', finished_at: null, trigger_type: null })
+
+    // Старый запуск: счётчики вставок и обновлений и время начала неизвестны.
+    const legacy = normalizeSyncJob({
+      ...run,
+      started_at: null,
+      received: null,
+      inserted: null,
+      updated: null,
+    })
+    expect(legacy).toMatchObject({
+      started_at: null,
+      received: 1200,
+      inserted: null,
+      updated: null,
+    })
+    expect(
+      normalizeSyncError({ ...failed, started_at: null, finished_at: null }).occurred_at,
+    ).toBeNull()
   })
 
   it('passes the search term privacy notice through the breakdown', () => {

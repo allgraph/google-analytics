@@ -56,7 +56,9 @@ describe('sync status helpers', () => {
         finished_at: finishedAt,
         status,
         trigger_type: 'automatic',
-        rows_processed: 0,
+        received: 0,
+        inserted: 0,
+        updated: 0,
         error: null,
         error_code: null,
       }) satisfies GoogleAdsSyncJob

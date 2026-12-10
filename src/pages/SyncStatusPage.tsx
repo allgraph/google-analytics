@@ -10,7 +10,6 @@ import {
 import { useSyncGoogleAdsAccountMutation } from '../api/mutations'
 import type { GoogleAdsSyncError, GoogleAdsSyncJob } from '../api/types'
 import { DataTable } from '../components/list'
-import { pendingColumn } from '../components/pending'
 import { StatusTag } from '../components/StatusTag'
 import { formatDateTime, formatDurationSeconds, formatNumber } from '../lib/format'
 import { useUrlFilters } from '../lib/useUrlFilters'
@@ -75,7 +74,17 @@ export function SyncStatusPage() {
       key: 'started_at',
       title: 'Запущено',
       dataIndex: 'started_at',
-      render: (value: string) => <span className={styles.mono}>{formatDateTime(value)}</span>,
+      render: (value: string | null) => (
+        <span className={styles.mono}>{formatDateTime(value)}</span>
+      ),
+    },
+    {
+      key: 'finished_at',
+      title: 'Завершено',
+      dataIndex: 'finished_at',
+      render: (value: string | null) => (
+        <span className={styles.mono}>{formatDateTime(value)}</span>
+      ),
     },
     {
       key: 'account',
@@ -113,23 +122,26 @@ export function SyncStatusPage() {
         formatDurationSeconds(syncDurationSeconds(row.started_at, row.finished_at)),
     },
     {
-      key: 'rows_processed',
+      key: 'received',
       title: 'Получено',
-      dataIndex: 'rows_processed',
+      dataIndex: 'received',
       align: 'right',
       render: (value: number | null) => (value === null ? '—' : formatNumber(value)),
     },
-    // Разбивку на добавленные и обновлённые строки backend не отдаёт — колонки стоят заглушкой.
-    pendingColumn<GoogleAdsSyncJob>('sync.inserted-updated', {
+    {
       key: 'inserted',
       title: 'Добавлено',
+      dataIndex: 'inserted',
       align: 'right',
-    }),
-    pendingColumn<GoogleAdsSyncJob>('sync.inserted-updated', {
+      render: (value: number | null) => (value === null ? '—' : formatNumber(value)),
+    },
+    {
       key: 'updated',
       title: 'Обновлено',
+      dataIndex: 'updated',
       align: 'right',
-    }),
+      render: (value: number | null) => (value === null ? '—' : formatNumber(value)),
+    },
     {
       key: 'error',
       title: 'Ошибка',
@@ -166,7 +178,9 @@ export function SyncStatusPage() {
       key: 'occurred_at',
       title: 'Время',
       dataIndex: 'occurred_at',
-      render: (value: string) => <span className={styles.mono}>{formatDateTime(value)}</span>,
+      render: (value: string | null) => (
+        <span className={styles.mono}>{formatDateTime(value)}</span>
+      ),
     },
     {
       key: 'account',

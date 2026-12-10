@@ -363,7 +363,12 @@ describe('local Google Ads fixtures', () => {
     // Формат backend: успешный запуск помечен `succeeded`, аккаунт — в `ads_account_id`.
     expect(jobs.data.some((job) => job.status === 'succeeded')).toBe(true)
     expect(jobs.data.every((job) => job.ads_account_id === account.id)).toBe(true)
-    expect(jobs.data[0]).toMatchObject({ trigger_type: 'manual', rows_processed: 0 })
+    expect(jobs.data[0]).toMatchObject({
+      trigger_type: 'manual',
+      received: 0,
+      inserted: 0,
+      updated: 0,
+    })
   })
 
   it('returns explicit authentication and server errors without data fallback', async () => {

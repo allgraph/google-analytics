@@ -23,10 +23,12 @@ export const syncTriggerLabels: Record<GoogleAdsSyncTrigger, string> = {
 }
 
 export function syncDurationSeconds(
-  startedAt: string,
+  startedAt: string | null,
   finishedAt: string | null,
   now = new Date(),
 ): number | null {
+  // Старый сборщик мог не сохранить время начала — длительность тогда неизвестна.
+  if (!startedAt) return null
   const started = new Date(startedAt).getTime()
   const finished = finishedAt ? new Date(finishedAt).getTime() : now.getTime()
   if (!Number.isFinite(started) || !Number.isFinite(finished) || finished < started) return null
@@ -70,6 +72,7 @@ export function lastSuccessfulSyncByAccount(
   for (const job of jobs) {
     if (job.status !== 'success') continue
     const completedAt = job.finished_at ?? job.started_at
+    if (!completedAt) continue
     const current = result.get(job.google_ads_account_id)
     if (!current || new Date(completedAt).getTime() > new Date(current).getTime()) {
       result.set(job.google_ads_account_id, completedAt)

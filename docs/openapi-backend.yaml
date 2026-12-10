@@ -346,6 +346,7 @@ paths:
     get:
       tags: [Structure]
       summary: Список Google Ads аккаунтов
+      description: timezone — часовой пояс Google Ads, connected_at — время подключения или первой подтверждённой синхронизации старого Collector. connection_status принимает connected, disconnected или error. Неизвестные timezone и connected_at возвращаются как null.
       parameters: [{$ref: '#/components/parameters/Limit'}, {$ref: '#/components/parameters/Offset'}]
       responses: {'200': {$ref: '#/components/responses/List'}}
     post:
@@ -763,6 +764,7 @@ paths:
     get:
       tags: [Google Ads]
       summary: История запусков синхронизации рекламных аккаунтов
+      description: received — полученные записи, inserted — вставленные, updated — обновлённые при конфликте ключа. Для старых запусков inserted и updated равны null. Если старый Collector не сохранил время начала, started_at равен null.
       parameters:
         - {$ref: '#/components/parameters/AdsAccountFilter'}
         - {$ref: '#/components/parameters/Limit'}

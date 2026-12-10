@@ -77,8 +77,9 @@ export interface GoogleAdsAccount {
 }
 
 /**
- * Аккаунт в том виде, в каком его отдаёт backend. `timezone`, `connection_status` и
- * `connected_at` backend пока не присылает; `last_sync_status` приходит как `succeeded` / `failed`.
+ * Аккаунт в том виде, в каком его отдаёт backend. `connection_status` принимает `connected`,
+ * `disconnected` или `error`; неизвестные `timezone` и `connected_at` равны `null`;
+ * `last_sync_status` приходит как `succeeded` / `failed`.
  */
 export interface GoogleAdsAccountDto {
   data_source: DataSource
@@ -316,11 +317,16 @@ export interface GoogleAdsSyncRunDto {
   status: string
   sync_kind?: string | null
   trigger_type?: string | null
-  started_at: IsoDateTime
+  /** `null`, если старый сборщик не сохранил время начала. */
+  started_at: IsoDateTime | null
   finished_at?: IsoDateTime | null
   window_start?: IsoDateTime | null
   window_end?: IsoDateTime | null
   rows_processed?: number | null
+  /** Получено записей; `inserted` и `updated` у старых запусков равны `null`. */
+  received?: number | null
+  inserted?: number | null
+  updated?: number | null
   error_code?: string | null
   error_message?: string | null
 }
@@ -328,12 +334,14 @@ export interface GoogleAdsSyncRunDto {
 export interface GoogleAdsSyncJob {
   id: EntityId
   google_ads_account_id: EntityId
-  started_at: IsoDateTime
+  started_at: IsoDateTime | null
   finished_at: IsoDateTime | null
   status: 'running' | 'success' | 'failed'
   trigger_type: GoogleAdsSyncTrigger | null
-  /** Число обработанных строк; разбивки на добавленные и обновлённые backend не даёт. */
-  rows_processed: number | null
+  /** Счётчики записей; `null` — значение неизвестно (старые запуски). */
+  received: number | null
+  inserted: number | null
+  updated: number | null
   error: string | null
   error_code: string | null
 }
@@ -343,7 +351,7 @@ export interface GoogleAdsSyncError {
   google_ads_account_id: EntityId
   error: string
   error_code: string | null
-  occurred_at: IsoDateTime
+  occurred_at: IsoDateTime | null
 }
 
 /** Действующие настройки системы (`/settings/system`). Backend отдаёт их только на чтение. */

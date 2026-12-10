@@ -6,10 +6,13 @@ export function entityQueryFromUrl(
   searchKey: 'keyword' | 'search_term',
 ): Omit<GoogleAdsEntitiesQuery, 'entity'> {
   const query = filters.toQueryParams()
+  // `ad_id` в запрос не попадает: ключевые слова и поисковые запросы привязаны к группе
+  // объявлений, и с фильтром по объявлению backend возвращает пустой список.
   const {
     ads_account_id: _accountId,
     ads_account_ids: _accountIds,
     search_term: _searchTerm,
+    ad_id: _adId,
     ...apiFilters
   } = query
   return {

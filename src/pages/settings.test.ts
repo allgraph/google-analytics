@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AuditLogEntry } from '../api/types'
-import { auditActionLabel, auditObjectLabel, systemSettingRows } from './settings'
+import { auditActionLabel, auditEntryLabel, auditObjectLabel, systemSettingRows } from './settings'
 
 function entry(values: Partial<AuditLogEntry>): AuditLogEntry {
   return {
@@ -22,6 +22,27 @@ describe('settings audit log', () => {
   it('подписывает известные действия и оставляет неизвестный код как есть', () => {
     expect(auditActionLabel('auth.login')).toBe('Вход в систему')
     expect(auditActionLabel('google_ads.sync')).toBe('google_ads.sync')
+  })
+
+  it('называет действие по пути запроса, когда backend пишет общий код', () => {
+    const http = (method: string, path: string) =>
+      auditEntryLabel(entry({ action: `http.${method.toLowerCase()}`, metadata: { method, path } }))
+
+    expect(http('POST', '/api/v1/google-ads/accounts/acc-1/oauth')).toBe(
+      'Подключение аккаунта через OAuth',
+    )
+    expect(http('DELETE', '/api/v1/google-ads/accounts/acc-1/connection')).toBe(
+      'Отключение аккаунта',
+    )
+    expect(http('POST', '/api/v1/google-ads/accounts/acc-1/sync?through=2026-12-09')).toBe(
+      'Запуск синхронизации',
+    )
+    expect(http('POST', '/api/v1/ads-accounts')).toBe('Добавление аккаунта')
+    expect(http('PUT', '/api/v1/ads-accounts/acc-1')).toBe('Изменение аккаунта')
+    // Неизвестный путь остаётся с общей подписью, неизвестный код — как есть.
+    expect(http('POST', '/api/v1/something-else')).toBe('Изменение через API')
+    expect(auditEntryLabel(entry({ action: 'auth.login' }))).toBe('Вход в систему')
+    expect(auditEntryLabel(entry({ action: 'roles.changed' }))).toBe('roles.changed')
   })
 
   it('показывает метод и путь для HTTP-событий', () => {

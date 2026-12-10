@@ -15,6 +15,69 @@ export function auditActionLabel(action: string): string {
   return auditActionLabels[action] ?? action
 }
 
+/**
+ * Действия, которые backend пишет общим кодом `http.<метод>`: что именно произошло, видно только
+ * по пути запроса. Порядок важен — более конкретный путь стоит выше.
+ */
+const auditRouteLabels: ReadonlyArray<{ method: string; path: RegExp; label: string }> = [
+  {
+    method: 'POST',
+    path: /\/google-ads\/accounts\/[^/]+\/oauth$/,
+    label: 'Подключение аккаунта через OAuth',
+  },
+  {
+    method: 'DELETE',
+    path: /\/google-ads\/accounts\/[^/]+\/connection$/,
+    label: 'Отключение аккаунта',
+  },
+  {
+    method: 'DELETE',
+    path: /\/google-ads\/accounts\/[^/]+\/grant$/,
+    label: 'Отзыв доступа Google',
+  },
+  { method: 'POST', path: /\/google-ads\/accounts\/[^/]+\/sync$/, label: 'Запуск синхронизации' },
+  {
+    method: 'POST',
+    path: /\/google-ads\/accounts\/[^/]+\/reconcile$/,
+    label: 'Пересчёт данных за день',
+  },
+  {
+    method: 'POST',
+    path: /\/google-ads\/accounts\/[^/]+\/backfills$/,
+    label: 'Запуск исторической загрузки',
+  },
+  {
+    method: 'POST',
+    path: /\/google-ads\/accounts\/[^/]+\/collector-token$/,
+    label: 'Выдача ключа сборщика',
+  },
+  {
+    method: 'DELETE',
+    path: /\/google-ads\/accounts\/[^/]+\/collector-token$/,
+    label: 'Отзыв ключа сборщика',
+  },
+  { method: 'POST', path: /\/ads-accounts$/, label: 'Добавление аккаунта' },
+  { method: 'PUT', path: /\/ads-accounts\/[^/]+$/, label: 'Изменение аккаунта' },
+  { method: 'DELETE', path: /\/ads-accounts\/[^/]+$/, label: 'Удаление аккаунта' },
+  { method: 'POST', path: /\/auth\/logout-all$/, label: 'Выход на всех устройствах' },
+  {
+    method: 'POST',
+    path: /\/auth\/2fa\/(setup|confirm)$/,
+    label: 'Настройка двухфакторной защиты',
+  },
+]
+
+/** Понятное название действия: по пути запроса, иначе по коду, иначе сам код. */
+export function auditEntryLabel(entry: AuditLogEntry): string {
+  const method = text(entry.metadata?.method)?.toUpperCase()
+  const path = text(entry.metadata?.path)?.split('?')[0]
+  if (method && path) {
+    const route = auditRouteLabels.find((item) => item.method === method && item.path.test(path))
+    if (route) return route.label
+  }
+  return auditActionLabel(entry.action)
+}
+
 function text(value: unknown): string | null {
   return typeof value === 'string' && value ? value : null
 }

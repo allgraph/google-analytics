@@ -10,12 +10,7 @@ import { useUrlFilters } from '../lib/useUrlFilters'
 import { useAppStore } from '../store/useAppStore'
 import pageStyles from './Page.module.css'
 import styles from './SettingsPage.module.css'
-import {
-  auditActionLabel,
-  auditActionLabels,
-  auditObjectLabel,
-  systemSettingRows,
-} from './settings'
+import { auditActionLabels, auditEntryLabel, auditObjectLabel, systemSettingRows } from './settings'
 
 const actionOptions = ['auth.login', 'auth.logout', 'auth.refresh', 'http.post'].map((value) => ({
   value,
@@ -65,10 +60,10 @@ export function SettingsPage() {
       key: 'action',
       title: 'Действие',
       dataIndex: 'action',
-      render: (value: string) => (
+      render: (value: string, row) => (
         <span className={styles.action}>
-          <span>{auditActionLabel(value)}</span>
-          {auditActionLabel(value) === value ? null : (
+          <span>{auditEntryLabel(row)}</span>
+          {auditEntryLabel(row) === value ? null : (
             <span className={styles.actionCode}>{value}</span>
           )}
         </span>

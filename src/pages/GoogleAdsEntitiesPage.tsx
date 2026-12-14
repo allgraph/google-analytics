@@ -9,8 +9,6 @@ import { useAdsAccountsQuery, useAnalyticsBreakdownListQuery } from '../api/hook
 import type {
   GoogleAdsEntity,
   AdvertisingMetrics,
-  GoogleAdsAdGroup,
-  GoogleAdsCampaign,
   GoogleAdsKeyword,
   GoogleAdsSearchTerm,
   ListEnvelope,
@@ -28,7 +26,6 @@ import pageStyles from './Page.module.css'
 import styles from './GoogleAdsEntitiesPage.module.css'
 import { entityNavigationSearch, entityQueryFromUrl, searchTermLabel } from './googleAdsEntityPage'
 import hierarchyStyles from './CampaignHierarchyPage.module.css'
-import { hierarchyReferenceQueryFromUrl } from './campaignHierarchy'
 
 type PageKind = 'keywords' | 'search-terms'
 
@@ -78,22 +75,15 @@ function sortOrder(filters: TableSortState, key: string): TableSortOrder {
   return filters.sort === key ? (filters.order === 'asc' ? 'ascend' : 'descend') : null
 }
 
-/** Названия родителей строки; для сущности, которой нет в справочнике, показывается её ID. */
-interface ParentNames {
-  campaigns: ReadonlyMap<string, string>
-  adGroups: ReadonlyMap<string, string>
-}
-
-function ParentCell({ id, names }: { id: unknown; names: ReadonlyMap<string, string> }) {
-  if (typeof id !== 'string' || !id) return <ValueCell value={null} />
-  const name = names.get(id)
+/** Название родителя из строки backend; если его нет, показывается ID. */
+function ParentCell({ id, name }: { id: unknown; name: string | null | undefined }) {
+  if (typeof id !== 'string' || !id) return <ValueCell value={name ?? null} />
   return name ? <span title={id}>{name}</span> : <span className={hierarchyStyles.mono}>{id}</span>
 }
 
 function commonColumns<T extends GoogleAdsEntity>(
   filters: TableSortState,
   accountNames: ReadonlyMap<string, string>,
-  parents: ParentNames,
 ): TableColumnsType<T> {
   const metric = (
     key: keyof AdvertisingMetrics,
@@ -145,7 +135,7 @@ function commonColumns<T extends GoogleAdsEntity>(
       dataIndex: 'campaign_id',
       sorter: true,
       sortOrder: sortOrder(filters, 'campaign_id'),
-      render: (value) => <ParentCell id={value} names={parents.campaigns} />,
+      render: (value, row) => <ParentCell id={value} name={row.campaign_name} />,
     },
     {
       key: 'ad_group_id',
@@ -153,7 +143,7 @@ function commonColumns<T extends GoogleAdsEntity>(
       dataIndex: 'ad_group_id',
       sorter: true,
       sortOrder: sortOrder(filters, 'ad_group_id'),
-      render: (value) => <ParentCell id={value} names={parents.adGroups} />,
+      render: (value, row) => <ParentCell id={value} name={row.ad_group_name} />,
     },
     {
       key: 'keyword_id',
@@ -182,7 +172,6 @@ function commonColumns<T extends GoogleAdsEntity>(
 function keywordColumns(
   filters: TableSortState,
   accountNames: ReadonlyMap<string, string>,
-  parents: ParentNames,
 ): TableColumnsType<GoogleAdsKeyword> {
   return [
     {
@@ -194,14 +183,13 @@ function keywordColumns(
       sortOrder: sortOrder(filters, 'name'),
       render: (value) => <ValueCell value={value} />,
     },
-    ...commonColumns<GoogleAdsKeyword>(filters, accountNames, parents),
+    ...commonColumns<GoogleAdsKeyword>(filters, accountNames),
   ]
 }
 
 function searchTermColumns(
   filters: TableSortState,
   accountNames: ReadonlyMap<string, string>,
-  parents: ParentNames,
 ): TableColumnsType<GoogleAdsSearchTerm> {
   return [
     {
@@ -223,7 +211,7 @@ function searchTermColumns(
           <ValueCell value={searchTermLabel(row)} />
         ),
     },
-    ...commonColumns<GoogleAdsSearchTerm>(filters, accountNames, parents).map((column) =>
+    ...commonColumns<GoogleAdsSearchTerm>(filters, accountNames).map((column) =>
       column.key === 'status'
         ? {
             ...column,
@@ -298,33 +286,6 @@ export function GoogleAdsEntitiesPage({ kind }: { kind: PageKind }) {
     { ...queryParams, group_by: 'search_term' },
     { enabled: kind === 'search-terms' && selectedAccountIds.length > 0 },
   )
-  // Справочники названий. Кампаний немного, и они загружаются целиком; групп могут быть тысячи,
-  // поэтому берутся первые 500 в пределах выбранной кампании — для остальных показывается ID.
-  const accountScope = allAccountsInUrl ? {} : { ads_account_ids: selectedAccountIds }
-  const referencesEnabled = selectedAccountIds.length > 0
-  const campaignReferences = useAnalyticsBreakdownListQuery<GoogleAdsCampaign>(
-    { ...hierarchyReferenceQueryFromUrl(filters), ...accountScope, group_by: 'campaign' },
-    { enabled: referencesEnabled },
-  )
-  const adGroupReferences = useAnalyticsBreakdownListQuery<GoogleAdsAdGroup>(
-    { ...hierarchyReferenceQueryFromUrl(filters, true), ...accountScope, group_by: 'ad_group' },
-    { enabled: referencesEnabled },
-  )
-  const parentNames = useMemo<ParentNames>(
-    () => ({
-      campaigns: new Map(
-        (campaignReferences.data?.data ?? []).flatMap((campaign) =>
-          campaign.name ? [[campaign.campaign_id, campaign.name]] : [],
-        ),
-      ),
-      adGroups: new Map(
-        (adGroupReferences.data?.data ?? []).flatMap((group) =>
-          group.name ? [[group.ad_group_id, group.name]] : [],
-        ),
-      ),
-    }),
-    [adGroupReferences.data, campaignReferences.data],
-  )
   const [settingsOpen, setSettingsOpen] = useState(false)
   const tableSort = useMemo(
     () => ({ sort: filters.sort, order: filters.order }),
@@ -333,9 +294,9 @@ export function GoogleAdsEntitiesPage({ kind }: { kind: PageKind }) {
   const allColumns = useMemo(
     () =>
       kind === 'keywords'
-        ? keywordColumns(tableSort, accountNames, parentNames)
-        : searchTermColumns(tableSort, accountNames, parentNames),
-    [accountNames, kind, parentNames, tableSort],
+        ? keywordColumns(tableSort, accountNames)
+        : searchTermColumns(tableSort, accountNames),
+    [accountNames, kind, tableSort],
   )
   const columnKeys = useMemo(() => allColumns.map((column) => String(column.key)), [allColumns])
   const preferences = useColumnPreferences(`google-ads.${kind}`, columnKeys)

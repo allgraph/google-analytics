@@ -739,7 +739,7 @@ paths:
     post:
       tags: [Google Ads]
       summary: Запустить историческую загрузку
-      description: Период изменяемый, максимум 730 дней. Без тела загружаются последние 90 завершённых дней.
+      description: Период изменяемый, максимум 730 дней. Без тела применяется настроенная глубина истории. По умолчанию 365 завершённых дней.
       requestBody:
         required: false
         content:
@@ -862,8 +862,8 @@ components:
     SiteFilter: {name: site_id, in: query, required: false, description: Необязательно — site UUID, schema: {type: string, format: uuid}}
     CampaignFilter: {name: campaign_id, in: query, required: false, description: Необязательно — Google Ads campaign ID, schema: {type: string}}
     AdGroupFilter: {name: ad_group_id, in: query, required: false, description: Необязательно — Google Ads ad group ID, schema: {type: string}}
-    KeywordFilter: {name: keyword, in: query, required: false, description: Необязательно — keyword ID/значение, schema: {type: string}}
-    SearchTermFilter: {name: search_term, in: query, required: false, description: Необязательно — поисковая фраза, schema: {type: string}}
+    KeywordFilter: {name: keyword, in: query, required: false, description: Точный ID ключевого слова или часть текста без учёта регистра, schema: {type: string}}
+    SearchTermFilter: {name: search_term, in: query, required: false, description: Часть поисковой фразы без учёта регистра, schema: {type: string}}
     AdFilter: {name: ad_id, in: query, required: false, description: Необязательно — Google Ads ad ID, schema: {type: string}}
     DeviceFilter: {name: device, in: query, required: false, description: Необязательно — тип устройства, schema: {type: string}}
     CountryFilter: {name: country, in: query, required: false, description: Необязательно — страна, schema: {type: string}}
@@ -995,7 +995,9 @@ components:
         type: {type: string}
         match_type: {type: string}
         campaign_id: {type: string}
+        campaign: {type: string}
         ad_group_id: {type: string}
+        ad_group: {type: string}
         ad_id: {type: string}
         keyword_id: {type: string}
         headline: {type: string}

@@ -38,6 +38,8 @@ describe('settings audit log', () => {
       'Запуск синхронизации',
     )
     expect(http('POST', '/api/v1/ads-accounts')).toBe('Добавление аккаунта')
+    expect(http('POST', '/api/v1/auth/logout')).toBe('Выход из системы')
+    expect(http('POST', '/api/v1/auth/logout-all')).toBe('Выход на всех устройствах')
     expect(http('PUT', '/api/v1/ads-accounts/acc-1')).toBe('Изменение аккаунта')
     // Неизвестный путь остаётся с общей подписью, неизвестный код — как есть.
     expect(http('POST', '/api/v1/something-else')).toBe('Изменение через API')

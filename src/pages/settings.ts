@@ -60,6 +60,7 @@ const auditRouteLabels: ReadonlyArray<{ method: string; path: RegExp; label: str
   { method: 'PUT', path: /\/ads-accounts\/[^/]+$/, label: 'Изменение аккаунта' },
   { method: 'DELETE', path: /\/ads-accounts\/[^/]+$/, label: 'Удаление аккаунта' },
   { method: 'POST', path: /\/auth\/logout-all$/, label: 'Выход на всех устройствах' },
+  { method: 'POST', path: /\/auth\/logout$/, label: 'Выход из системы' },
   {
     method: 'POST',
     path: /\/auth\/2fa\/(setup|confirm)$/,

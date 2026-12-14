@@ -2,7 +2,7 @@
 
 Рабочий документ этапа «Централизованная аналитика Google Ads». Описывает, как frontend сопряжён с
 фактическим backend API и чего backend пока не обеспечивает. Сверено с `dev.adcalltrack.de`
-10.12.2026.
+14.12.2026.
 
 ## Источники
 
@@ -29,7 +29,8 @@
 
 - строка — `{ key, label, currency_code, metrics }` плюс атрибуты сущности, применимые к разрезу:
   `ads_account_id`, `status`, `type`, `match_type`, `campaign_id`, `ad_group_id`, `ad_id`,
-  `keyword_id`, `headline`, `device`, `country`, `region`, `city`, `geo_id`;
+  `keyword_id`, `headline`, `device`, `country`, `region`, `city`, `geo_id`, а также названия
+  `account`, `campaign` и `ad_group`;
 - `status` и `match_type` приходят в верхнем регистре (`ENABLED`, `PHRASE`), адаптер приводит их к
   frontend-значениям; статус поисковой фразы (`NONE`, `ADDED`, `EXCLUDED`) статусом сущности не
   считается;
@@ -95,16 +96,12 @@
 
 ## Открытые задачи backend
 
-Заглушек в интерфейсе нет. По сверке с ТЗ от 13.09.2026 остаётся:
+Заглушек в интерфейсе нет. По сверке с ТЗ от 13.09.2026 на 14.12.2026 остаётся:
 
 | Что нужно | На что влияет |
 |---|---|
 | Отбор поисковых запросов по ключевому слову: `keyword` и `keyword_id` для `group_by=search_term` дают 0 строк, `keyword_id` в строке запроса нет | переход Keywords → Search Terms, колонка «Keyword ID» |
-| Поиск по части текста в фильтрах `keyword` и `search_term`: сейчас только точное совпадение | строка поиска в Keywords и Search Terms |
-| Названия кампании и группы в строках `keyword` и `search_term` | Keywords, Search Terms: группы вне первых 500 показаны ID |
-| Сортировка `/google-ads/sync-jobs` по времени окончания, от новых к старым | Sync / System Status |
 | Понятные коды действий в `/auth/audit-logs` вместо общего `http.post` | Settings: названия действий выводятся по пути запроса |
-| Глубина исторической загрузки 90 дней, ТЗ предлагает 12 месяцев | данные за исторический период |
 | Сохранение параметров системы (в ТЗ не входит, есть в прототипе) | Settings: сейчас только просмотр |
 | `google_conversion_value_minor` и `google_ads_roas` равны нулю: в Google Ads у конверсии задана ценность 0 | Dashboard, Campaigns, Keywords, Search Terms |
 | Время ответа `group_by=geography` около 10 с; выгрузка поисковых запросов не уложилась в 2 минуты | Geography, экспорт |

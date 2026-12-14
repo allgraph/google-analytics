@@ -283,6 +283,20 @@ describe('advertising metric adapters', () => {
       },
     ])
     expect(keywords[0]).toMatchObject({ keyword_id: '900', match_type: 'phrase', name: 'shoes' })
+
+    // Названия родителей приходят в строке; пустое или отсутствующее название — `null`.
+    const named = breakdown('keyword', [
+      {
+        ...row('900', 'shoes'),
+        campaign_id: '111',
+        campaign: 'Brand',
+        ad_group_id: '222',
+        ad_group: 'Shoes',
+      },
+      { ...row('901', 'boots'), campaign_id: '111', campaign: '', ad_group_id: '223' },
+    ])
+    expect(named[0]).toMatchObject({ campaign_name: 'Brand', ad_group_name: 'Shoes' })
+    expect(named[1]).toMatchObject({ campaign_name: null, ad_group_name: null })
     expect(new Set(keywords.map((keyword) => ('id' in keyword ? keyword.id : ''))).size).toBe(2)
 
     expect(

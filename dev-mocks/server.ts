@@ -122,11 +122,16 @@ function wireMetrics(metrics: MockMetrics): AdvertisingMetricsDto {
   }
 }
 
+interface MockParentNames {
+  campaigns: ReadonlyMap<string, string>
+  adGroups: ReadonlyMap<string, string>
+}
+
 /**
  * Сериализует внутреннюю строку мока в формат backend: `key`, `label`, `currency_code`, `metrics`
  * и атрибуты сущности, применимые к разрезу.
  */
-function wireRow(groupBy: string, item: unknown): AnalyticsRowDto {
+function wireRow(groupBy: string, item: unknown, parents?: MockParentNames): AnalyticsRowDto {
   const row = item as Record<string, unknown> & { metrics: MockRowMetrics }
   const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
   const upper = (value: unknown) => text(value)?.toUpperCase()
@@ -139,7 +144,9 @@ function wireRow(groupBy: string, item: unknown): AnalyticsRowDto {
     ...base,
     status: upper(row.status) ?? 'ENABLED',
     campaign_id: text(row.campaign_id),
+    campaign: parents?.campaigns.get(String(row.campaign_id)),
     ad_group_id: text(row.ad_group_id),
+    ad_group: parents?.adGroups.get(String(row.ad_group_id)),
   }
   const named = (key: string) => ({ key, label: text(row.name) ?? key })
 
@@ -521,12 +528,22 @@ function wireBreakdown(url: URL, db: MockDatabase): MockResponse {
       }
     }
   ).data
+  const names = (entities: MockEntity[], key: 'campaign_id' | 'ad_group_id') =>
+    new Map(
+      entities.flatMap((entity) =>
+        entity[key] && entity.name ? [[entity[key], entity.name] as [string, string]] : [],
+      ),
+    )
+  const parents: MockParentNames = {
+    campaigns: names(db.campaigns, 'campaign_id'),
+    adGroups: names(db.adGroups, 'ad_group_id'),
+  }
   const data: AnalyticsBreakdownDto = {
     from: internal.from,
     to: internal.to,
     group_by: groupBy as BreakdownGroup,
     data_source: 'demo',
-    rows: internal.rows.map((row) => wireRow(groupBy, row)),
+    rows: internal.rows.map((row) => wireRow(groupBy, row, parents)),
     pagination: internal.pagination,
   }
   return { body: { data } }

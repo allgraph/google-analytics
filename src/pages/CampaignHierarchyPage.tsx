@@ -218,7 +218,9 @@ function adGroupColumns(
       dataIndex: 'campaign_id',
       sorter: true,
       sortOrder: sortOrder(filters, 'campaign_id'),
-      render: (value) => <ValueCell value={campaignNames.get(value) ?? value} />,
+      render: (value, row) => (
+        <ValueCell value={row.campaign_name ?? campaignNames.get(value) ?? value} />
+      ),
     },
     {
       key: 'ad_group_id',
@@ -263,7 +265,9 @@ function adColumns(
       dataIndex: 'campaign_id',
       sorter: true,
       sortOrder: sortOrder(filters, 'campaign_id'),
-      render: (value) => <ValueCell value={campaignNames.get(value) ?? value} />,
+      render: (value, row) => (
+        <ValueCell value={row.campaign_name ?? campaignNames.get(value) ?? value} />
+      ),
     },
     {
       key: 'ad_group_id',
@@ -271,7 +275,9 @@ function adColumns(
       dataIndex: 'ad_group_id',
       sorter: true,
       sortOrder: sortOrder(filters, 'ad_group_id'),
-      render: (value) => <ValueCell value={adGroupNames.get(value) ?? value} />,
+      render: (value, row) => (
+        <ValueCell value={row.ad_group_name ?? adGroupNames.get(value) ?? value} />
+      ),
     },
     {
       key: 'ad_id',

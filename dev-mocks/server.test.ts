@@ -191,6 +191,8 @@ describe('local Google Ads fixtures', () => {
     expect(adGroups.every((row) => row.campaign_id && row.ad_group_id === row.key)).toBe(true)
     const keywords = await breakdownRows(`${dimensionBase}&group_by=keyword&limit=100`)
     expect(keywords.every((row) => row.keyword_id === row.key && row.ad_group_id)).toBe(true)
+    // Названия родителей приходят в строке, как у backend.
+    expect(keywords.every((row) => row.campaign && row.ad_group)).toBe(true)
     expect(keywords.some((row) => /^(BROAD|PHRASE|EXACT)$/.test(String(row.match_type)))).toBe(true)
 
     const geography = await breakdownRows(`${dimensionBase}&group_by=geography&limit=100`)

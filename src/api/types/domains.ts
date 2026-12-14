@@ -150,7 +150,11 @@ export interface AnalyticsRowDto {
   /** `BROAD` / `PHRASE` / `EXACT`. */
   match_type?: string | null
   campaign_id?: string | null
+  /** Название кампании. */
+  campaign?: string | null
   ad_group_id?: string | null
+  /** Название группы объявлений. */
+  ad_group?: string | null
   ad_id?: string | null
   keyword_id?: string | null
   headline?: string | null
@@ -171,7 +175,9 @@ interface GoogleAdsEntityIdentity {
 
 export interface GoogleAdsEntity extends GoogleAdsEntityIdentity {
   campaign_id?: string | null
+  campaign_name?: string | null
   ad_group_id?: string | null
+  ad_group_name?: string | null
   ad_id?: string
   keyword_id?: string
   type?: string | null

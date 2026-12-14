@@ -288,6 +288,8 @@ function normalizeBreakdownRow(
     google_ads_account_id: accountId,
     name: label,
     status: entityStatus(row.status),
+    campaign_name: text(row.campaign),
+    ad_group_name: text(row.ad_group),
     metrics,
   }
   const geography = {

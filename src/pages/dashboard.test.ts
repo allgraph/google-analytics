@@ -179,6 +179,29 @@ describe('дневные серии Dashboard', () => {
     expect(aggregateDailySeries(rows, 'cpa')[0].points[0].value).toBeNull()
   })
 
+  it('считает итог периода, а CPA — по сумме расхода и конверсий, не по среднему дней', () => {
+    const day = (date: string, spend: string, conversions: number): GoogleAdsDayRow => ({
+      date,
+      currency_code: 'EUR',
+      metrics: total('EUR', { spend: { amount: spend, currency: 'EUR' }, conversions }),
+    })
+    const days = [day('2026-09-01', '100.00', 1), day('2026-09-02', '300.00', 9)]
+    expect(aggregateDailySeries(days, 'spend')[0].total).toBe(400)
+    expect(aggregateDailySeries(days, 'cpa')[0].total).toBe(40)
+    expect(aggregateDailySeries([day('2026-09-01', '5.00', 0)], 'cpa')[0].total).toBeNull()
+  })
+
+  it('не повторяет вид линии для десяти аккаунтов', () => {
+    const accounts = Array.from({ length: 10 }, (_, index) => ({
+      accountId: `a-${index}`,
+      accountName: `Account ${index}`,
+      currency: 'EUR',
+      rows: [rows[0]],
+    }))
+    const styles = comparisonDailySeries(accounts, 'clicks').map((item) => item.color + item.dash)
+    expect(new Set(styles).size).toBe(10)
+  })
+
   it('строит отдельные подписанные линии аккаунтов', () => {
     const series = comparisonDailySeries(
       [

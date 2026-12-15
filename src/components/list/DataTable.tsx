@@ -2,7 +2,7 @@ import { Button, Empty, Select, Skeleton, Table } from 'antd'
 import type { TableColumnsType, TableProps } from 'antd'
 import type { SorterResult } from 'antd/es/table/interface'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import type { Key } from 'react'
+import type { Key, ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { ListEnvelope } from '../../api/types'
 import type { ApiError } from '../../services/api'
@@ -31,6 +31,8 @@ interface DataTableProps<T> {
   emptyText?: string
   /** Переход в следующий уровень иерархии по клику или Enter. */
   onRowClick?: (record: T) => void
+  /** Представление строк для узких экранов; таблица остаётся доступной на широких. */
+  renderMobile?: (rows: T[]) => ReactNode
 }
 
 /**
@@ -48,6 +50,7 @@ export function DataTable<T extends object>({
   onSelectedKeysChange,
   emptyText = 'По заданным условиям записей нет',
   onRowClick,
+  renderMobile,
 }: DataTableProps<T>) {
   if (query.isPending)
     return (
@@ -79,7 +82,7 @@ export function DataTable<T extends object>({
   }
 
   return (
-    <div className={styles.wrapper}>
+    <div className={`${styles.wrapper} ${renderMobile ? styles.withMobileView : ''}`}>
       {bulkActions && selectedKeys.length > 0 ? (
         <BulkBar
           count={selectedKeys.length}
@@ -89,6 +92,8 @@ export function DataTable<T extends object>({
           onClear={() => onSelectedKeysChange?.([])}
         />
       ) : null}
+
+      {renderMobile ? <div className={styles.mobileView}>{renderMobile(rows)}</div> : null}
 
       <Table<T>
         className={styles.table}

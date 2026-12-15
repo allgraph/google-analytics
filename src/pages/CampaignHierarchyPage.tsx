@@ -1,8 +1,9 @@
 import { Breadcrumb, Button, Card, Empty } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { SortOrder as TableSortOrder } from 'antd/es/table/interface'
-import { Settings2 } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Settings2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAdsAccountsQuery, useAnalyticsBreakdownListQuery } from '../api/hooks'
@@ -205,6 +206,157 @@ function campaignColumns(
   ]
 }
 
+const campaignMobileFields: Array<{
+  key: string
+  label: string
+  render: (row: GoogleAdsCampaign, accountNames: ReadonlyMap<string, string>) => ReactNode
+}> = [
+  {
+    key: 'account',
+    label: labels.account,
+    render: (row, accountNames) => (
+      <ValueCell
+        value={
+          row.google_ads_account_id
+            ? (accountNames.get(row.google_ads_account_id) ?? row.google_ads_account_id)
+            : null
+        }
+      />
+    ),
+  },
+  { key: 'campaign_id', label: labels.campaign_id, render: (row) => row.campaign_id },
+  { key: 'status', label: labels.status, render: (row) => <StatusPill status={row.status} /> },
+  { key: 'type', label: 'Тип кампании', render: (row) => <ValueCell value={row.type} /> },
+  {
+    key: 'impressions',
+    label: labels.impressions,
+    render: (row) => formatNumber(row.metrics.impressions),
+  },
+  { key: 'clicks', label: labels.clicks, render: (row) => formatNumber(row.metrics.clicks) },
+  {
+    key: 'ctr',
+    label: labels.ctr,
+    render: (row) => formatPercent(row.metrics.ctr === null ? null : row.metrics.ctr * 100),
+  },
+  {
+    key: 'average_cpc',
+    label: labels.average_cpc,
+    render: (row) => formatMoney(row.metrics.average_cpc),
+  },
+  { key: 'spend', label: labels.spend, render: (row) => formatMoney(row.metrics.spend) },
+  {
+    key: 'conversions',
+    label: labels.conversions,
+    render: (row) => formatNumber(row.metrics.conversions),
+  },
+  { key: 'cpa', label: labels.cpa, render: (row) => formatMoney(row.metrics.cpa) },
+  {
+    key: 'conversion_value',
+    label: labels.conversion_value,
+    render: (row) => formatMoney(row.metrics.conversion_value),
+  },
+  {
+    key: 'roas',
+    label: labels.roas,
+    render: (row) => (row.metrics.roas === null ? '—' : `${formatNumber(row.metrics.roas)}×`),
+  },
+]
+
+const campaignSortFields = [
+  { key: 'name', label: labels.name },
+  ...campaignMobileFields.filter((field) => field.key !== 'account'),
+]
+
+function CampaignMobileList({
+  rows,
+  visibleKeys,
+  accountNames,
+  filters,
+  onRowClick,
+}: {
+  rows: GoogleAdsCampaign[]
+  visibleKeys: string[]
+  accountNames: ReadonlyMap<string, string>
+  filters: UrlFiltersApi
+  onRowClick: (row: GoogleAdsCampaign) => void
+}) {
+  const fields = visibleKeys
+    .filter((key) => key !== 'name')
+    .map((key) => campaignMobileFields.find((field) => field.key === key))
+    .filter((field): field is (typeof campaignMobileFields)[number] => field !== undefined)
+
+  return (
+    <div className={hierarchyStyles.mobileCampaigns}>
+      {rows.length ? (
+        <>
+          <div className={hierarchyStyles.mobileSort}>
+            <label htmlFor="campaign-mobile-sort">Сортировать</label>
+            <select
+              id="campaign-mobile-sort"
+              value={filters.sort ?? ''}
+              onChange={(event) =>
+                filters.setSort(event.target.value || null, filters.order ?? 'desc')
+              }
+            >
+              <option value="">По умолчанию</option>
+              {campaignSortFields.map((field) => (
+                <option key={field.key} value={field.key}>
+                  {field.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={!filters.sort}
+              onClick={() =>
+                filters.sort &&
+                filters.setSort(filters.sort, filters.order === 'asc' ? 'desc' : 'asc')
+              }
+              aria-label={
+                filters.order === 'asc'
+                  ? 'Сейчас по возрастанию, переключить на убывание'
+                  : 'Сейчас по убыванию, переключить на возрастание'
+              }
+              title={filters.order === 'asc' ? 'По возрастанию' : 'По убыванию'}
+            >
+              {filters.order === 'asc' ? (
+                <ArrowUpNarrowWide size={18} aria-hidden="true" />
+              ) : (
+                <ArrowDownWideNarrow size={18} aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          <div className={hierarchyStyles.mobileCards}>
+            {rows.map((row) => (
+              <button
+                className={hierarchyStyles.mobileCard}
+                key={row.id}
+                onClick={() => onRowClick(row)}
+                type="button"
+              >
+                <span className={hierarchyStyles.mobileCardTitle}>{row.name ?? '—'}</span>
+                <span className={hierarchyStyles.mobileFields}>
+                  {fields.map((field) => (
+                    <span
+                      className={`${hierarchyStyles.mobileField} ${field.key === 'status' ? hierarchyStyles.mobileStatus : ''}`}
+                      key={field.key}
+                    >
+                      <span>{field.label}</span>
+                      <strong>{field.render(row, accountNames)}</strong>
+                    </span>
+                  ))}
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <Empty description="По заданным условиям записей нет" />
+      )}
+    </div>
+  )
+}
+
 function adGroupColumns(
   filters: TableSortState,
   accountNames: ReadonlyMap<string, string>,
@@ -321,12 +473,14 @@ function EntityTable<T extends GoogleAdsEntity>({
   filters,
   visibleKeys,
   onRowClick,
+  renderMobile,
 }: {
   query: UseQueryResult<ListEnvelope<T>, ApiError>
   columns: TableColumnsType<T>
   filters: UrlFiltersApi
   visibleKeys: string[]
   onRowClick?: (row: T) => void
+  renderMobile?: (rows: T[]) => ReactNode
 }) {
   const visible = visibleKeys.length
     ? columns.filter((column) => visibleKeys.includes(String(column.key)))
@@ -339,6 +493,7 @@ function EntityTable<T extends GoogleAdsEntity>({
       filters={filters}
       rowKey="id"
       onRowClick={onRowClick}
+      renderMobile={renderMobile}
     />
   )
 }
@@ -546,15 +701,24 @@ export function CampaignHierarchyPage({ kind }: { kind: HierarchyPageKind }) {
     if (!selectedAccountIds.length) return <Empty description="Выберите Google Ads аккаунты" />
 
     if (kind === 'campaigns') {
+      const openCampaign = (row: GoogleAdsCampaign) =>
+        goTo(appRoutes.adGroups, { campaignId: row.campaign_id, adGroupId: null })
       return (
         <EntityTable
           query={campaignsQuery}
           columns={columns as TableColumnsType<GoogleAdsCampaign>}
           filters={filters}
           visibleKeys={preferences.visibleKeys}
-          onRowClick={(row) =>
-            goTo(appRoutes.adGroups, { campaignId: row.campaign_id, adGroupId: null })
-          }
+          onRowClick={openCampaign}
+          renderMobile={(rows) => (
+            <CampaignMobileList
+              rows={rows}
+              visibleKeys={preferences.visibleKeys}
+              accountNames={accountNames}
+              filters={filters}
+              onRowClick={openCampaign}
+            />
+          )}
         />
       )
     }

@@ -73,6 +73,120 @@
 }
 
 @media (max-width: 639px) {
+  .mobileCampaigns {
+    padding: 0 12px 12px;
+  }
+
+  .mobileSort {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: var(--color-secondary);
+    font-size: 12px;
+  }
+
+  .mobileSort select,
+  .mobileSort button {
+    height: 34px;
+    border: 1px solid var(--color-border);
+    border-radius: 7px;
+    background: white;
+    color: var(--color-text);
+    font: inherit;
+  }
+
+  .mobileSort select {
+    min-width: 0;
+    flex: 1;
+    padding: 0 8px;
+  }
+
+  .mobileSort button {
+    display: inline-flex;
+    width: 34px;
+    flex: 0 0 34px;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .mobileSort button:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
+
+  .mobileCards {
+    display: grid;
+    gap: 8px;
+  }
+
+  .mobileCard {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 9px;
+    background: white;
+    color: var(--color-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .mobileCard:hover,
+  .mobileCard:focus-visible {
+    border-color: var(--color-primaryBorder);
+    background: var(--color-primaryBackground);
+  }
+
+  .mobileCardTitle {
+    display: block;
+    overflow-wrap: anywhere;
+    color: var(--color-heading);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 19px;
+  }
+
+  .mobileFields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    margin-top: 12px;
+  }
+
+  .mobileField {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .mobileField > span {
+    color: var(--color-muted);
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  .mobileField > strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--color-heading);
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 18px;
+  }
+
+  .mobileField > strong > span {
+    max-width: 100%;
+    padding-inline: 6px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
   .titleLine {
     align-items: flex-start;
     flex-direction: column;
@@ -81,5 +195,11 @@
 
   .tableHeading p {
     display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .mobileStatus {
+    grid-column: 1 / -1;
   }
 }

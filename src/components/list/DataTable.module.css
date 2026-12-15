@@ -4,6 +4,10 @@
   min-width: 0;
 }
 
+.mobileView {
+  display: none;
+}
+
 /* Состояния загрузки и ошибки живут внутри карточки — им нужны собственные отступы. */
 .state {
   padding: 20px 16px;
@@ -207,6 +211,14 @@
 }
 
 @media (max-width: 639px) {
+  .withMobileView .table {
+    display: none;
+  }
+
+  .mobileView {
+    display: block;
+  }
+
   .footer {
     gap: 8px;
   }

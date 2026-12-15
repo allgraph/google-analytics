@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { UrlFiltersApi } from '../lib/useUrlFilters'
-import { entityNavigationSearch, entityQueryFromUrl, searchTermLabel } from './googleAdsEntityPage'
+import {
+  entityNavigationSearch,
+  entityQueryFromUrl,
+  keywordSearchTermsSearch,
+  searchTermLabel,
+} from './googleAdsEntityPage'
 
 describe('Search Terms privacy', () => {
   it('never substitutes a hidden Google query', () => {
@@ -62,5 +67,31 @@ describe('Keyword and search term API query', () => {
     expect(entityQueryFromUrl(filters({ search_term: 'stale' }), 'keyword')).not.toHaveProperty(
       'search_term',
     )
+  })
+})
+
+describe('Keyword to search terms transition', () => {
+  const open = (search: string, campaign_id: string | null, ad_group_id: string | null) =>
+    Object.fromEntries(
+      new URLSearchParams(
+        keywordSearchTermsSearch(search, { keyword_id: 'k1', campaign_id, ad_group_id }),
+      ),
+    )
+
+  it('scopes the keyword to the clicked campaign and ad group and drops the keyword status', () => {
+    expect(open('?period=last7&status=enabled&page=2&search_term=old', 'c1', 'g1')).toEqual({
+      period: 'last7',
+      keyword: 'k1',
+      campaign_id: 'c1',
+      ad_group_id: 'g1',
+    })
+  })
+
+  it('keeps the current scope when the row has no parents', () => {
+    expect(open('?campaign_id=c0&ad_group_id=g0', null, null)).toEqual({
+      keyword: 'k1',
+      campaign_id: 'c0',
+      ad_group_id: 'g0',
+    })
   })
 })

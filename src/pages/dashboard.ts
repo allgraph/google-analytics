@@ -44,7 +44,11 @@ export interface DashboardChartSeries {
   id: string
   label: string
   color: string
+  /** Штрих линии: отличает аккаунты, которым не хватило отдельного цвета. */
+  dash?: string
   currency?: string
+  /** Итог за период: сумма, а для CPA — весь расход, делённый на все конверсии. */
+  total: number | null
   points: DashboardChartPoint[]
 }
 
@@ -55,18 +59,39 @@ export interface AccountDailyBreakdown {
   rows: readonly GoogleAdsDayRow[]
 }
 
+// Порядок подобран так, чтобы соседние цвета различались и при нарушениях цветовосприятия.
 const chartColors = [
   '#4f46e5',
-  '#0ea5e9',
-  '#f59e0b',
-  '#10b981',
-  '#f43f5e',
-  '#8b5cf6',
-  '#14b8a6',
-  '#eab308',
-  '#ec4899',
-  '#64748b',
+  '#f47230',
+  '#00b894',
+  '#f2a600',
+  '#ee7fac',
+  '#008a17',
+  '#257de0',
+  '#ec4647',
 ] as const
+
+/** Цвет линии; после восьмого аккаунта цвета повторяются, но линия становится штриховой. */
+function lineStyle(index: number): Pick<DashboardChartSeries, 'color' | 'dash'> {
+  const color = chartColors[index % chartColors.length]
+  return index < chartColors.length ? { color } : { color, dash: '7 4' }
+}
+
+function periodTotal(
+  rows: readonly GoogleAdsDayRow[],
+  metric: DashboardChartMetric,
+): number | null {
+  const sum = (value: (row: GoogleAdsDayRow) => number) =>
+    rows.reduce((total, row) => total + value(row), 0)
+  const spend = () => sum((row) => Number(row.metrics.spend.amount))
+  if (!rows.length) return null
+  if (metric === 'spend') return spend()
+  if (metric === 'cpa') {
+    const conversions = sum((row) => row.metrics.conversions)
+    return conversions > 0 ? spend() / conversions : null
+  }
+  return sum((row) => row.metrics[metric])
+}
 
 function isIsoDay(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -144,7 +169,11 @@ export function aggregateDailySeries(
         id: `aggregate-${currency}`,
         label: currency,
         currency,
-        color: chartColors[index % chartColors.length],
+        ...lineStyle(index),
+        total: periodTotal(
+          rows.filter((row) => row.currency_code === currency),
+          metric,
+        ),
         points: dates.map((date) => ({ date, value: values.get(date) ?? null })),
       }
     })
@@ -159,7 +188,8 @@ export function aggregateDailySeries(
     {
       id: 'aggregate',
       label: 'Все выбранные аккаунты',
-      color: chartColors[0],
+      ...lineStyle(0),
+      total: periodTotal(rows, metric),
       points: dates.map((date) => ({ date, value: values.get(date) ?? null })),
     },
   ]
@@ -176,7 +206,8 @@ export function comparisonDailySeries(
         ? `${account.accountName} · ${account.currency}`
         : account.accountName,
     currency: metric === 'spend' || metric === 'cpa' ? account.currency : undefined,
-    color: chartColors[index % chartColors.length],
+    ...lineStyle(index),
+    total: periodTotal(account.rows, metric),
     points: [...account.rows]
       .sort((left, right) => left.date.localeCompare(right.date))
       .map((row) => ({ date: row.date, value: metricValue(row, metric) })),

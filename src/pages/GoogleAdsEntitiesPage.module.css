@@ -76,3 +76,12 @@
 .privacyNote {
   margin: 0 16px 14px;
 }
+
+.mobileStaticCard.mobileStaticCard {
+  cursor: default;
+}
+
+.mobileStaticCard.mobileStaticCard:hover {
+  border-color: var(--color-border);
+  background: white;
+}

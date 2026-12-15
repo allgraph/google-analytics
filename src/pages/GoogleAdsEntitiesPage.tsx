@@ -193,10 +193,10 @@ function keywordColumns(
   ]
 }
 
-const keywordMobileFields: Array<{
+const entityMobileFields: Array<{
   key: string
   label: string
-  render: (row: GoogleAdsKeyword, accountNames: ReadonlyMap<string, string>) => ReactNode
+  render: (row: GoogleAdsEntity, accountNames: ReadonlyMap<string, string>) => ReactNode
 }> = [
   {
     key: 'account',
@@ -231,7 +231,11 @@ const keywordMobileFields: Array<{
     label: labels.ad_group_id,
     render: (row) => <ParentCell id={row.ad_group_id} name={row.ad_group_name} />,
   },
-  { key: 'keyword_id', label: labels.keyword_id, render: (row) => row.keyword_id },
+  {
+    key: 'keyword_id',
+    label: labels.keyword_id,
+    render: (row) => <ValueCell value={row.keyword_id} />,
+  },
   { key: 'spend', label: labels.spend, render: (row) => formatMoney(row.metrics.spend) },
   {
     key: 'impressions',
@@ -275,44 +279,90 @@ const keywordMobileFields: Array<{
   },
 ]
 
-const keywordSortFields = [
-  { key: 'name', label: labels.name },
-  ...keywordMobileFields.filter((field) => field.key !== 'account'),
-]
-
-function KeywordMobileList({
+function EntityMobileList<T extends GoogleAdsEntity>({
+  kind,
   rows,
   visibleKeys,
   accountNames,
   filters,
   onRowClick,
 }: {
-  rows: GoogleAdsKeyword[]
+  kind: PageKind
+  rows: T[]
   visibleKeys: string[]
   accountNames: ReadonlyMap<string, string>
   filters: UrlFiltersApi
-  onRowClick: (row: GoogleAdsKeyword) => void
+  onRowClick?: (row: T) => void
 }) {
+  const mobileFields =
+    kind === 'search-terms'
+      ? entityMobileFields.map((field) =>
+          field.key === 'status'
+            ? {
+                ...field,
+                render: (row: GoogleAdsEntity) => (
+                  <ValueCell
+                    value={
+                      row.search_term_status ? searchTermStatusLabels[row.search_term_status] : null
+                    }
+                  />
+                ),
+              }
+            : field,
+        )
+      : entityMobileFields
   const fields = visibleKeys
-    .filter((key) => key !== 'name')
-    .map((key) => keywordMobileFields.find((field) => field.key === key))
-    .filter((field): field is (typeof keywordMobileFields)[number] => field !== undefined)
+    .filter((key) => key !== 'name' && key !== 'search_term')
+    .map((key) => mobileFields.find((field) => field.key === key))
+    .filter((field): field is (typeof mobileFields)[number] => field !== undefined)
+  const sortFields = [
+    {
+      key: kind === 'keywords' ? 'name' : 'search_term',
+      label: labels[kind === 'keywords' ? 'name' : 'search_term'],
+    },
+    ...entityMobileFields.filter((field) => field.key !== 'account'),
+  ]
+  const cardContent = (row: T) => (
+    <>
+      <span className={hierarchyStyles.mobileCardTitle}>
+        {kind === 'search-terms' && row.privacy_restricted ? (
+          <span className={styles.privacy}>
+            <LockKeyhole size={14} aria-hidden="true" />
+            Скрыто Google Ads
+          </span>
+        ) : (
+          (row.name ?? '—')
+        )}
+      </span>
+      <span className={hierarchyStyles.mobileFields}>
+        {fields.map((field) => (
+          <span
+            className={`${hierarchyStyles.mobileField} ${field.key === 'status' ? hierarchyStyles.mobileStatus : ''}`}
+            key={field.key}
+          >
+            <span>{field.label}</span>
+            <strong>{field.render(row, accountNames)}</strong>
+          </span>
+        ))}
+      </span>
+    </>
+  )
 
   return (
     <div className={hierarchyStyles.mobileCampaigns}>
       {rows.length ? (
         <>
           <div className={hierarchyStyles.mobileSort}>
-            <label htmlFor="keyword-mobile-sort">Сортировать</label>
+            <label htmlFor={`${kind}-mobile-sort`}>Сортировать</label>
             <select
-              id="keyword-mobile-sort"
+              id={`${kind}-mobile-sort`}
               value={filters.sort ?? ''}
               onChange={(event) =>
                 filters.setSort(event.target.value || null, filters.order ?? 'desc')
               }
             >
               <option value="">По умолчанию</option>
-              {keywordSortFields.map((field) => (
+              {sortFields.map((field) => (
                 <option key={field.key} value={field.key}>
                   {field.label}
                 </option>
@@ -340,27 +390,25 @@ function KeywordMobileList({
             </button>
           </div>
           <div className={hierarchyStyles.mobileCards}>
-            {rows.map((row) => (
-              <button
-                className={hierarchyStyles.mobileCard}
-                key={row.id}
-                onClick={() => onRowClick(row)}
-                type="button"
-              >
-                <span className={hierarchyStyles.mobileCardTitle}>{row.name ?? '—'}</span>
-                <span className={hierarchyStyles.mobileFields}>
-                  {fields.map((field) => (
-                    <span
-                      className={`${hierarchyStyles.mobileField} ${field.key === 'status' ? hierarchyStyles.mobileStatus : ''}`}
-                      key={field.key}
-                    >
-                      <span>{field.label}</span>
-                      <strong>{field.render(row, accountNames)}</strong>
-                    </span>
-                  ))}
-                </span>
-              </button>
-            ))}
+            {rows.map((row) =>
+              onRowClick ? (
+                <button
+                  className={hierarchyStyles.mobileCard}
+                  key={row.id}
+                  onClick={() => onRowClick(row)}
+                  type="button"
+                >
+                  {cardContent(row)}
+                </button>
+              ) : (
+                <div
+                  className={`${hierarchyStyles.mobileCard} ${styles.mobileStaticCard}`}
+                  key={row.id}
+                >
+                  {cardContent(row)}
+                </div>
+              ),
+            )}
           </div>
         </>
       ) : null}
@@ -600,7 +648,8 @@ export function GoogleAdsEntitiesPage({ kind }: { kind: PageKind }) {
           visibleKeys={preferences.visibleKeys}
           onRowClick={openSearchTerms}
           renderMobile={(rows) => (
-            <KeywordMobileList
+            <EntityMobileList
+              kind="keywords"
               rows={rows}
               visibleKeys={preferences.visibleKeys}
               accountNames={accountNames}
@@ -618,6 +667,15 @@ export function GoogleAdsEntitiesPage({ kind }: { kind: PageKind }) {
         columns={allColumns as TableColumnsType<GoogleAdsSearchTerm>}
         filters={filters}
         visibleKeys={preferences.visibleKeys}
+        renderMobile={(rows) => (
+          <EntityMobileList
+            kind="search-terms"
+            rows={rows}
+            visibleKeys={preferences.visibleKeys}
+            accountNames={accountNames}
+            filters={filters}
+          />
+        )}
       />
     )
   }

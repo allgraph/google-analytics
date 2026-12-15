@@ -75,6 +75,10 @@
   white-space: nowrap;
 }
 
+.mobileComparison {
+  display: none;
+}
+
 .queryState {
   display: flex;
   min-height: 180px;
@@ -106,6 +110,134 @@
 }
 
 @media (max-width: 639px) {
+  .table {
+    display: none;
+  }
+
+  .mobileComparison {
+    display: block;
+    min-width: 0;
+  }
+
+  .mobileSort {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: var(--color-secondary);
+    font-size: 12px;
+  }
+
+  .mobileSort select,
+  .mobileSort button {
+    height: 34px;
+    border: 1px solid var(--color-border);
+    border-radius: 7px;
+    background: white;
+    color: var(--color-text);
+    font: inherit;
+  }
+
+  .mobileSort select {
+    min-width: 0;
+    flex: 1;
+    padding: 0 8px;
+  }
+
+  .mobileSort button {
+    display: inline-flex;
+    width: 34px;
+    flex: 0 0 34px;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .mobileSort button:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
+
+  .mobileCards {
+    display: grid;
+    gap: 8px;
+  }
+
+  .mobileCard {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 9px;
+    background: white;
+    color: var(--color-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .mobileCard:hover,
+  .mobileCard:focus-visible {
+    border-color: var(--color-primaryBorder);
+    background: var(--color-primaryBackground);
+  }
+
+  .mobileCardTitle {
+    display: block;
+    overflow-wrap: anywhere;
+    color: var(--color-heading);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 19px;
+  }
+
+  .mobileMetrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    margin-top: 12px;
+  }
+
+  .mobileMetric {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .mobileMetric > span {
+    color: var(--color-muted);
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  .mobileMetric > strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--color-heading);
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 18px;
+  }
+
+  .mobileMetric .currencyTotals {
+    align-items: flex-start;
+    white-space: normal;
+  }
+
+  .mobileSummary {
+    background: #f8fafc;
+    cursor: default;
+  }
+
+  .mobileSummary:hover,
+  .mobileSummary:focus-visible {
+    border-color: var(--color-border);
+    background: #f8fafc;
+  }
+
   .panel,
   .chartsSection {
     padding: 12px;

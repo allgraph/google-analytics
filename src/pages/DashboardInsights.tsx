@@ -1,6 +1,7 @@
 import { Alert, Button, Empty, Segmented, Skeleton, Table } from 'antd'
 import type { TableColumnsType, TableProps } from 'antd'
 import type { SorterResult } from 'antd/es/table/interface'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAnalyticsBreakdownQueries, useAnalyticsBreakdownQuery } from '../api/hooks'
@@ -43,6 +44,17 @@ interface SortState {
   field: SortField
   order: SortOrder
 }
+
+const sortFields: Array<{ value: SortField; label: string }> = [
+  { value: 'account_name', label: 'Аккаунт' },
+  { value: 'spend', label: 'Расход' },
+  { value: 'impressions', label: 'Показы' },
+  { value: 'clicks', label: 'Клики' },
+  { value: 'ctr', label: 'CTR' },
+  { value: 'average_cpc', label: 'CPC' },
+  { value: 'conversions', label: 'Конверсии' },
+  { value: 'cpa', label: 'CPA' },
+]
 
 interface DashboardInsightsProps {
   query: AnalyticsOverviewQuery
@@ -99,6 +111,15 @@ function CurrencyTotals({
       {totals.map((total) => (
         <span key={total.spend.currency}>{formatMoney(total[field])}</span>
       ))}
+    </span>
+  )
+}
+
+function MobileMetric({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <span className={styles.mobileMetric}>
+      <span>{label}</span>
+      <strong>{children}</strong>
     </span>
   )
 }
@@ -234,58 +255,153 @@ function AccountComparisonTable({
   }
 
   return (
-    <Table<AnalyticsOverviewRow>
-      className={styles.table}
-      columns={columns}
-      dataSource={rows}
-      rowKey="google_ads_account_id"
-      size="middle"
-      pagination={false}
-      scroll={{ x: 1060 }}
-      onChange={handleChange}
-      sortDirections={['descend', 'ascend']}
-      showSorterTooltip={{ target: 'sorter-icon' }}
-      locale={{ emptyText: <Empty description="За выбранный период данных нет" /> }}
-      onRow={(row) => ({
-        className: styles.clickableRow,
-        role: 'link',
-        tabIndex: 0,
-        onClick: () => openCampaigns(row),
-        onKeyDown: (event) => {
-          if (event.key === 'Enter') openCampaigns(row)
-        },
-      })}
-      summary={() =>
-        rows.length ? (
-          <Table.Summary.Row>
-            <Table.Summary.Cell index={0}>
-              <strong>Итого</strong>
-            </Table.Summary.Cell>
-            <Table.Summary.Cell index={1} align="right">
-              <CurrencyTotals totals={summary.currencyTotals} field="spend" />
-            </Table.Summary.Cell>
-            <Table.Summary.Cell index={2} align="right">
-              <strong>{formatNumber(summary.impressions)}</strong>
-            </Table.Summary.Cell>
-            <Table.Summary.Cell index={3} align="right">
-              <strong>{formatNumber(summary.clicks)}</strong>
-            </Table.Summary.Cell>
-            <Table.Summary.Cell index={4} align="right">
-              <strong>{formatPercent(summary.ctr)}</strong>
-            </Table.Summary.Cell>
-            <Table.Summary.Cell index={5} align="right">
-              <CurrencyTotals totals={summary.currencyTotals} field="average_cpc" />
-            </Table.Summary.Cell>
-            <Table.Summary.Cell index={6} align="right">
-              <strong>{formatNumber(summary.conversions)}</strong>
-            </Table.Summary.Cell>
-            <Table.Summary.Cell index={7} align="right">
-              <CurrencyTotals totals={summary.currencyTotals} field="cpa" />
-            </Table.Summary.Cell>
-          </Table.Summary.Row>
-        ) : null
-      }
-    />
+    <>
+      <div className={styles.mobileComparison}>
+        {rows.length > 0 && (
+          <div className={styles.mobileSort}>
+            <label htmlFor="account-comparison-sort">Сортировать</label>
+            <select
+              id="account-comparison-sort"
+              value={sort?.field ?? ''}
+              onChange={(event) =>
+                onSortChange(
+                  event.target.value
+                    ? { field: event.target.value as SortField, order: sort?.order ?? 'desc' }
+                    : null,
+                )
+              }
+            >
+              <option value="">По умолчанию</option>
+              {sortFields.map((field) => (
+                <option key={field.value} value={field.value}>
+                  {field.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={!sort}
+              onClick={() =>
+                sort && onSortChange({ ...sort, order: sort.order === 'desc' ? 'asc' : 'desc' })
+              }
+              aria-label={
+                sort?.order === 'asc'
+                  ? 'Сейчас по возрастанию, переключить на убывание'
+                  : 'Сейчас по убыванию, переключить на возрастание'
+              }
+              title={sort?.order === 'asc' ? 'По возрастанию' : 'По убыванию'}
+            >
+              {sort?.order === 'asc' ? (
+                <ArrowUpNarrowWide size={18} aria-hidden="true" />
+              ) : (
+                <ArrowDownWideNarrow size={18} aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        )}
+        {rows.length ? (
+          <div className={styles.mobileCards}>
+            {rows.map((row) => (
+              <button
+                className={styles.mobileCard}
+                key={row.google_ads_account_id}
+                onClick={() => openCampaigns(row)}
+                type="button"
+              >
+                <span className={styles.mobileCardTitle}>{row.account_name}</span>
+                <span className={styles.mobileMetrics}>
+                  <MobileMetric label="Расход">{formatMoney(row.metrics.spend)}</MobileMetric>
+                  <MobileMetric label="Показы">
+                    {formatNumber(row.metrics.impressions)}
+                  </MobileMetric>
+                  <MobileMetric label="Клики">{formatNumber(row.metrics.clicks)}</MobileMetric>
+                  <MobileMetric label="CTR">
+                    {formatPercent(row.metrics.ctr === null ? null : row.metrics.ctr * 100)}
+                  </MobileMetric>
+                  <MobileMetric label="CPC">{formatMoney(row.metrics.average_cpc)}</MobileMetric>
+                  <MobileMetric label="Конверсии">
+                    {formatNumber(row.metrics.conversions)}
+                  </MobileMetric>
+                  <MobileMetric label="CPA">{formatMoney(row.metrics.cpa)}</MobileMetric>
+                </span>
+              </button>
+            ))}
+            <div className={`${styles.mobileCard} ${styles.mobileSummary}`}>
+              <span className={styles.mobileCardTitle}>Итого</span>
+              <span className={styles.mobileMetrics}>
+                <MobileMetric label="Расход">
+                  <CurrencyTotals totals={summary.currencyTotals} field="spend" />
+                </MobileMetric>
+                <MobileMetric label="Показы">{formatNumber(summary.impressions)}</MobileMetric>
+                <MobileMetric label="Клики">{formatNumber(summary.clicks)}</MobileMetric>
+                <MobileMetric label="CTR">{formatPercent(summary.ctr)}</MobileMetric>
+                <MobileMetric label="CPC">
+                  <CurrencyTotals totals={summary.currencyTotals} field="average_cpc" />
+                </MobileMetric>
+                <MobileMetric label="Конверсии">{formatNumber(summary.conversions)}</MobileMetric>
+                <MobileMetric label="CPA">
+                  <CurrencyTotals totals={summary.currencyTotals} field="cpa" />
+                </MobileMetric>
+              </span>
+            </div>
+          </div>
+        ) : (
+          <Empty description="За выбранный период данных нет" />
+        )}
+      </div>
+      <Table<AnalyticsOverviewRow>
+        className={styles.table}
+        columns={columns}
+        dataSource={rows}
+        rowKey="google_ads_account_id"
+        size="middle"
+        pagination={false}
+        scroll={{ x: 1060 }}
+        onChange={handleChange}
+        sortDirections={['descend', 'ascend']}
+        showSorterTooltip={{ target: 'sorter-icon' }}
+        locale={{ emptyText: <Empty description="За выбранный период данных нет" /> }}
+        onRow={(row) => ({
+          className: styles.clickableRow,
+          role: 'link',
+          tabIndex: 0,
+          onClick: () => openCampaigns(row),
+          onKeyDown: (event) => {
+            if (event.key === 'Enter') openCampaigns(row)
+          },
+        })}
+        summary={() =>
+          rows.length ? (
+            <Table.Summary.Row>
+              <Table.Summary.Cell index={0}>
+                <strong>Итого</strong>
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={1} align="right">
+                <CurrencyTotals totals={summary.currencyTotals} field="spend" />
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={2} align="right">
+                <strong>{formatNumber(summary.impressions)}</strong>
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={3} align="right">
+                <strong>{formatNumber(summary.clicks)}</strong>
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={4} align="right">
+                <strong>{formatPercent(summary.ctr)}</strong>
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={5} align="right">
+                <CurrencyTotals totals={summary.currencyTotals} field="average_cpc" />
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={6} align="right">
+                <strong>{formatNumber(summary.conversions)}</strong>
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={7} align="right">
+                <CurrencyTotals totals={summary.currencyTotals} field="cpa" />
+              </Table.Summary.Cell>
+            </Table.Summary.Row>
+          ) : null
+        }
+      />
+    </>
   )
 }
 

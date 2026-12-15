@@ -35,6 +35,15 @@
   font-family: var(--font-mono);
 }
 
+.mobileDimensionCard.mobileDimensionCard {
+  cursor: default;
+}
+
+.mobileDimensionCard.mobileDimensionCard:hover {
+  border-color: var(--color-border);
+  background: white;
+}
+
 .deviceGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

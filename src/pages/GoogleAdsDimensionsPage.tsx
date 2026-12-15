@@ -1,8 +1,9 @@
 import { Alert, Button, Card, Empty, Skeleton } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { SortOrder as TableSortOrder } from 'antd/es/table/interface'
-import { Settings2 } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Settings2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useAdsAccountsQuery, useAnalyticsBreakdownListQuery } from '../api/hooks'
 import type {
   AdvertisingMetrics,
@@ -23,6 +24,7 @@ import { useUrlFilters, type UrlFiltersApi } from '../lib/useUrlFilters'
 import pageStyles from './Page.module.css'
 import entityStyles from './GoogleAdsEntitiesPage.module.css'
 import styles from './GoogleAdsDimensionsPage.module.css'
+import hierarchyStyles from './CampaignHierarchyPage.module.css'
 import { hierarchyReferenceQueryFromUrl } from './campaignHierarchy'
 import {
   columnsInPreferenceOrder,
@@ -172,6 +174,184 @@ function deviceColumns(
       render: (_value, row) => formatPercent(deviceClickShare(row.metrics.clicks, totalClicks)),
     },
   ]
+}
+
+const dimensionMobileFields: Array<{
+  key: string
+  label: string
+  render: (
+    row: GoogleAdsDimension,
+    accountNames: ReadonlyMap<string, string>,
+    totalDeviceClicks: number,
+  ) => ReactNode
+}> = [
+  {
+    key: 'account',
+    label: columnLabels.account,
+    render: (row, accountNames) => (
+      <ValueCell
+        value={
+          row.google_ads_account_id
+            ? (accountNames.get(row.google_ads_account_id) ?? row.google_ads_account_id)
+            : null
+        }
+      />
+    ),
+  },
+  {
+    key: 'country',
+    label: columnLabels.country,
+    render: (row) => (
+      <ValueCell value={row.country ? (countryLabels[row.country] ?? row.country) : null} />
+    ),
+  },
+  { key: 'region', label: columnLabels.region, render: (row) => <ValueCell value={row.region} /> },
+  { key: 'city', label: columnLabels.city, render: (row) => <ValueCell value={row.city} /> },
+  {
+    key: 'geo_id',
+    label: columnLabels.geo_id,
+    render: (row) => <ValueCell value={row.geo_id} />,
+  },
+  {
+    key: 'impressions',
+    label: columnLabels.impressions,
+    render: (row) => formatNumber(row.metrics.impressions),
+  },
+  { key: 'clicks', label: columnLabels.clicks, render: (row) => formatNumber(row.metrics.clicks) },
+  {
+    key: 'ctr',
+    label: columnLabels.ctr,
+    render: (row) => formatPercent(row.metrics.ctr === null ? null : row.metrics.ctr * 100),
+  },
+  {
+    key: 'average_cpc',
+    label: columnLabels.average_cpc,
+    render: (row) => formatMoney(row.metrics.average_cpc),
+  },
+  { key: 'spend', label: columnLabels.spend, render: (row) => formatMoney(row.metrics.spend) },
+  {
+    key: 'conversions',
+    label: columnLabels.conversions,
+    render: (row) => formatNumber(row.metrics.conversions),
+  },
+  { key: 'cpa', label: columnLabels.cpa, render: (row) => formatMoney(row.metrics.cpa) },
+  {
+    key: 'click_share',
+    label: columnLabels.click_share,
+    render: (row, _accountNames, totalDeviceClicks) =>
+      formatPercent(deviceClickShare(row.metrics.clicks, totalDeviceClicks)),
+  },
+]
+
+function DimensionMobileList({
+  kind,
+  rows,
+  visibleKeys,
+  accountNames,
+  totalDeviceClicks,
+  filters,
+}: {
+  kind: DimensionPageKind
+  rows: Array<GoogleAdsGeoRow | GoogleAdsDeviceRow>
+  visibleKeys: string[]
+  accountNames: ReadonlyMap<string, string>
+  totalDeviceClicks: number
+  filters: UrlFiltersApi
+}) {
+  const sortFields = [
+    ...(kind === 'devices' ? [{ key: 'device', label: columnLabels.device }] : []),
+    ...dimensionMobileFields.filter(
+      (field) =>
+        field.key !== 'account' &&
+        field.key !== 'click_share' &&
+        (kind === 'geography' || !['country', 'region', 'city', 'geo_id'].includes(field.key)),
+    ),
+  ]
+  const fields = visibleKeys
+    .filter((key) => key !== 'device')
+    .map((key) => dimensionMobileFields.find((field) => field.key === key))
+    .filter((field): field is (typeof dimensionMobileFields)[number] => field !== undefined)
+
+  return (
+    <div className={hierarchyStyles.mobileCampaigns}>
+      {rows.length ? (
+        <>
+          <div className={hierarchyStyles.mobileSort}>
+            <label htmlFor={`${kind}-mobile-sort`}>Сортировать</label>
+            <select
+              id={`${kind}-mobile-sort`}
+              value={filters.sort ?? ''}
+              onChange={(event) =>
+                filters.setSort(event.target.value || null, filters.order ?? 'desc')
+              }
+            >
+              <option value="">По умолчанию</option>
+              {sortFields.map((field) => (
+                <option key={field.key} value={field.key}>
+                  {field.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={!filters.sort}
+              onClick={() =>
+                filters.sort &&
+                filters.setSort(filters.sort, filters.order === 'asc' ? 'desc' : 'asc')
+              }
+              aria-label={
+                filters.order === 'asc'
+                  ? 'Сейчас по возрастанию, переключить на убывание'
+                  : 'Сейчас по убыванию, переключить на возрастание'
+              }
+              title={filters.order === 'asc' ? 'По возрастанию' : 'По убыванию'}
+            >
+              {filters.order === 'asc' ? (
+                <ArrowUpNarrowWide size={18} aria-hidden="true" />
+              ) : (
+                <ArrowDownWideNarrow size={18} aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          <div className={hierarchyStyles.mobileCards}>
+            {rows.map((row) => {
+              const geo = row as GoogleAdsGeoRow
+              const title =
+                kind === 'devices'
+                  ? (getLabel(devices, (row as GoogleAdsDeviceRow).device) ?? row.device)
+                  : [
+                      ...new Set(
+                        [
+                          geo.city,
+                          geo.region,
+                          geo.country ? (countryLabels[geo.country] ?? geo.country) : null,
+                        ].filter((value): value is string => !!value),
+                      ),
+                    ].join(', ') || 'География не указана'
+              return (
+                <div
+                  className={`${hierarchyStyles.mobileCard} ${styles.mobileDimensionCard}`}
+                  key={dimensionRowKey(row)}
+                >
+                  <span className={hierarchyStyles.mobileCardTitle}>{title}</span>
+                  <span className={hierarchyStyles.mobileFields}>
+                    {fields.map((field) => (
+                      <span className={hierarchyStyles.mobileField} key={field.key}>
+                        <span>{field.label}</span>
+                        <strong className={field.key === 'geo_id' ? styles.mono : undefined}>
+                          {field.render(row, accountNames, totalDeviceClicks)}
+                        </strong>
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
 }
 
 function uniqueOptions(
@@ -407,6 +587,16 @@ export function GoogleAdsDimensionsPage({ kind }: { kind: DimensionPageKind }) {
         filters={filters}
         rowKey={dimensionRowKey}
         emptyText="По выбранным аккаунтам, периоду и фильтрам данных нет"
+        renderMobile={(rows) => (
+          <DimensionMobileList
+            kind={kind}
+            rows={rows}
+            visibleKeys={preferences.visibleKeys}
+            accountNames={accountNames}
+            totalDeviceClicks={totalDeviceClicks}
+            filters={filters}
+          />
+        )}
       />
     )
   }

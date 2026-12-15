@@ -24,7 +24,12 @@ import { appRoutes } from '../routing/routes'
 import type { ApiError } from '../services/api'
 import pageStyles from './Page.module.css'
 import styles from './GoogleAdsEntitiesPage.module.css'
-import { entityNavigationSearch, entityQueryFromUrl, searchTermLabel } from './googleAdsEntityPage'
+import {
+  entityNavigationSearch,
+  entityQueryFromUrl,
+  keywordSearchTermsSearch,
+  searchTermLabel,
+} from './googleAdsEntityPage'
 import hierarchyStyles from './CampaignHierarchyPage.module.css'
 
 type PageKind = 'keywords' | 'search-terms'
@@ -412,9 +417,7 @@ export function GoogleAdsEntitiesPage({ kind }: { kind: PageKind }) {
           onRowClick={(row) =>
             navigate({
               pathname: appRoutes.searchTerms,
-              search: entityNavigationSearch(location.search, { keyword: row.keyword_id }, [
-                'search_term',
-              ]),
+              search: keywordSearchTermsSearch(location.search, row),
             })
           }
         />
@@ -516,6 +519,7 @@ export function GoogleAdsEntitiesPage({ kind }: { kind: PageKind }) {
                           search: entityNavigationSearch(location.search, {}, [
                             'keyword',
                             'search_term',
+                            'status',
                           ]),
                         })
                       }

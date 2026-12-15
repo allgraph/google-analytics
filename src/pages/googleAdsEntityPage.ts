@@ -1,4 +1,4 @@
-import type { GoogleAdsEntitiesQuery, GoogleAdsSearchTerm } from '../api/types'
+import type { GoogleAdsEntitiesQuery, GoogleAdsKeyword, GoogleAdsSearchTerm } from '../api/types'
 import type { UrlFiltersApi } from '../lib/useUrlFilters'
 
 export function entityQueryFromUrl(
@@ -34,6 +34,26 @@ export function entityNavigationSearch(
   })
   const query = params.toString()
   return query ? `?${query}` : ''
+}
+
+/**
+ * Переход от ключевого слова к его поисковым запросам. Один keyword_id встречается в разных группах,
+ * поэтому вместе с ним передаются кампания и группа строки. Статус сбрасывается: у поисковых
+ * запросов свой набор статусов, и значение ключа дало бы пустой список.
+ */
+export function keywordSearchTermsSearch(
+  currentSearch: string,
+  row: Pick<GoogleAdsKeyword, 'keyword_id' | 'campaign_id' | 'ad_group_id'>,
+): string {
+  return entityNavigationSearch(
+    currentSearch,
+    {
+      keyword: row.keyword_id,
+      ...(row.campaign_id ? { campaign_id: row.campaign_id } : {}),
+      ...(row.ad_group_id ? { ad_group_id: row.ad_group_id } : {}),
+    },
+    ['search_term', 'status'],
+  )
 }
 
 export function searchTermLabel(term: Pick<GoogleAdsSearchTerm, 'name' | 'privacy_restricted'>) {

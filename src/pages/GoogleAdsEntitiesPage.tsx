@@ -1,8 +1,9 @@
 import { Alert, Breadcrumb, Button, Card, Empty, Tooltip } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { SortOrder as TableSortOrder } from 'antd/es/table/interface'
-import { LockKeyhole, Settings2 } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, LockKeyhole, Settings2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAdsAccountsQuery, useAnalyticsBreakdownListQuery } from '../api/hooks'
@@ -192,6 +193,181 @@ function keywordColumns(
   ]
 }
 
+const keywordMobileFields: Array<{
+  key: string
+  label: string
+  render: (row: GoogleAdsKeyword, accountNames: ReadonlyMap<string, string>) => ReactNode
+}> = [
+  {
+    key: 'account',
+    label: 'Аккаунт',
+    render: (row, accountNames) => (
+      <ValueCell
+        value={
+          row.google_ads_account_id
+            ? (accountNames.get(row.google_ads_account_id) ?? row.google_ads_account_id)
+            : null
+        }
+      />
+    ),
+  },
+  {
+    key: 'match_type',
+    label: labels.match_type,
+    render: (row) => <ValueCell value={row.match_type ? matchLabels[row.match_type] : null} />,
+  },
+  {
+    key: 'status',
+    label: labels.status,
+    render: (row) => <StatusPill status={row.status as keyof typeof statusLabels} />,
+  },
+  {
+    key: 'campaign_id',
+    label: labels.campaign_id,
+    render: (row) => <ParentCell id={row.campaign_id} name={row.campaign_name} />,
+  },
+  {
+    key: 'ad_group_id',
+    label: labels.ad_group_id,
+    render: (row) => <ParentCell id={row.ad_group_id} name={row.ad_group_name} />,
+  },
+  { key: 'keyword_id', label: labels.keyword_id, render: (row) => row.keyword_id },
+  { key: 'spend', label: labels.spend, render: (row) => formatMoney(row.metrics.spend) },
+  {
+    key: 'impressions',
+    label: labels.impressions,
+    render: (row) => formatNumber(row.metrics.impressions),
+  },
+  { key: 'clicks', label: labels.clicks, render: (row) => formatNumber(row.metrics.clicks) },
+  {
+    key: 'ctr',
+    label: labels.ctr,
+    render: (row) => formatPercent(row.metrics.ctr === null ? null : row.metrics.ctr * 100),
+  },
+  {
+    key: 'average_cpc',
+    label: labels.average_cpc,
+    render: (row) => formatMoney(row.metrics.average_cpc),
+  },
+  {
+    key: 'conversions',
+    label: labels.conversions,
+    render: (row) => formatNumber(row.metrics.conversions),
+  },
+  {
+    key: 'conversion_rate',
+    label: labels.conversion_rate,
+    render: (row) =>
+      formatPercent(
+        row.metrics.conversion_rate === null ? null : row.metrics.conversion_rate * 100,
+      ),
+  },
+  { key: 'cpa', label: labels.cpa, render: (row) => formatMoney(row.metrics.cpa) },
+  {
+    key: 'conversion_value',
+    label: labels.conversion_value,
+    render: (row) => formatMoney(row.metrics.conversion_value),
+  },
+  {
+    key: 'roas',
+    label: labels.roas,
+    render: (row) => (row.metrics.roas === null ? '—' : `${formatNumber(row.metrics.roas)}×`),
+  },
+]
+
+const keywordSortFields = [
+  { key: 'name', label: labels.name },
+  ...keywordMobileFields.filter((field) => field.key !== 'account'),
+]
+
+function KeywordMobileList({
+  rows,
+  visibleKeys,
+  accountNames,
+  filters,
+  onRowClick,
+}: {
+  rows: GoogleAdsKeyword[]
+  visibleKeys: string[]
+  accountNames: ReadonlyMap<string, string>
+  filters: UrlFiltersApi
+  onRowClick: (row: GoogleAdsKeyword) => void
+}) {
+  const fields = visibleKeys
+    .filter((key) => key !== 'name')
+    .map((key) => keywordMobileFields.find((field) => field.key === key))
+    .filter((field): field is (typeof keywordMobileFields)[number] => field !== undefined)
+
+  return (
+    <div className={hierarchyStyles.mobileCampaigns}>
+      {rows.length ? (
+        <>
+          <div className={hierarchyStyles.mobileSort}>
+            <label htmlFor="keyword-mobile-sort">Сортировать</label>
+            <select
+              id="keyword-mobile-sort"
+              value={filters.sort ?? ''}
+              onChange={(event) =>
+                filters.setSort(event.target.value || null, filters.order ?? 'desc')
+              }
+            >
+              <option value="">По умолчанию</option>
+              {keywordSortFields.map((field) => (
+                <option key={field.key} value={field.key}>
+                  {field.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={!filters.sort}
+              onClick={() =>
+                filters.sort &&
+                filters.setSort(filters.sort, filters.order === 'asc' ? 'desc' : 'asc')
+              }
+              aria-label={
+                filters.order === 'asc'
+                  ? 'Сейчас по возрастанию, переключить на убывание'
+                  : 'Сейчас по убыванию, переключить на возрастание'
+              }
+              title={filters.order === 'asc' ? 'По возрастанию' : 'По убыванию'}
+            >
+              {filters.order === 'asc' ? (
+                <ArrowUpNarrowWide size={18} aria-hidden="true" />
+              ) : (
+                <ArrowDownWideNarrow size={18} aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          <div className={hierarchyStyles.mobileCards}>
+            {rows.map((row) => (
+              <button
+                className={hierarchyStyles.mobileCard}
+                key={row.id}
+                onClick={() => onRowClick(row)}
+                type="button"
+              >
+                <span className={hierarchyStyles.mobileCardTitle}>{row.name ?? '—'}</span>
+                <span className={hierarchyStyles.mobileFields}>
+                  {fields.map((field) => (
+                    <span
+                      className={`${hierarchyStyles.mobileField} ${field.key === 'status' ? hierarchyStyles.mobileStatus : ''}`}
+                      key={field.key}
+                    >
+                      <span>{field.label}</span>
+                      <strong>{field.render(row, accountNames)}</strong>
+                    </span>
+                  ))}
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 function searchTermColumns(
   filters: TableSortState,
   accountNames: ReadonlyMap<string, string>,
@@ -239,12 +415,14 @@ function EntityTable<T extends GoogleAdsEntity>({
   filters,
   visibleKeys,
   onRowClick,
+  renderMobile,
 }: {
   query: UseQueryResult<ListEnvelope<T>, ApiError>
   columns: TableColumnsType<T>
   filters: UrlFiltersApi
   visibleKeys: string[]
   onRowClick?: (row: T) => void
+  renderMobile?: (rows: T[]) => ReactNode
 }) {
   const visible = visibleKeys.length
     ? columns.filter((column) => visibleKeys.includes(String(column.key)))
@@ -256,6 +434,7 @@ function EntityTable<T extends GoogleAdsEntity>({
       filters={filters}
       rowKey="id"
       onRowClick={onRowClick}
+      renderMobile={renderMobile}
     />
   )
 }
@@ -408,18 +587,27 @@ export function GoogleAdsEntitiesPage({ kind }: { kind: PageKind }) {
     if (!selectedAccountIds.length) return <Empty description="Выберите Google Ads аккаунты" />
 
     if (kind === 'keywords') {
+      const openSearchTerms = (row: GoogleAdsKeyword) =>
+        navigate({
+          pathname: appRoutes.searchTerms,
+          search: keywordSearchTermsSearch(location.search, row),
+        })
       return (
         <EntityTable
           query={keywords}
           columns={allColumns as TableColumnsType<GoogleAdsKeyword>}
           filters={filters}
           visibleKeys={preferences.visibleKeys}
-          onRowClick={(row) =>
-            navigate({
-              pathname: appRoutes.searchTerms,
-              search: keywordSearchTermsSearch(location.search, row),
-            })
-          }
+          onRowClick={openSearchTerms}
+          renderMobile={(rows) => (
+            <KeywordMobileList
+              rows={rows}
+              visibleKeys={preferences.visibleKeys}
+              accountNames={accountNames}
+              filters={filters}
+              onRowClick={openSearchTerms}
+            />
+          )}
         />
       )
     }
